@@ -1,44 +1,34 @@
-import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { withApi } from "@/lib/api/handler";
+import { requireUser } from "@/lib/auth/server";
+import { startupsQuerySchema } from "@/lib/validation/schemas";
 
-export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const search = searchParams.get("search") || "";
-    const status = searchParams.get("status") || "";
-    const industry = searchParams.get("industry") || "";
+export const GET = withApi(async (request) => {
+  await requireUser();
 
-    const where: any = {};
+  const params = new URL(request.url).searchParams;
+  const { search, status, industry } = startupsQuerySchema.parse({
+    search: params.get("search") ?? undefined,
+    status: params.get("status") ?? undefined,
+    industry: params.get("industry") ?? undefined,
+  });
 
-    if (search) {
-      where.OR = [
-        { name: { contains: search, mode: "insensitive" } },
-        { description: { contains: search, mode: "insensitive" } },
-      ];
-    }
-
-    if (status) {
-      where.status = status;
-    }
-
-    if (industry) {
-      where.industry = industry;
-    }
-
-    const startups = await prisma.startup.findMany({
-      where,
-      include: {
-        failureReasons: true,
-        lessonsLearned: true,
-      },
-      orderBy: {
-        fundingRaised: "desc",
-      },
-    });
-
-    return NextResponse.json(startups);
-  } catch (error: any) {
-    console.error("Error fetching startups:", error);
-    return NextResponse.json({ error: "Failed to fetch startups" }, { status: 500 });
+  const where: Prisma.StartupWhereInput = { deletedAt: null };
+  if (search) {
+    where.OR = [
+      { name: { contains: search, mode: "insensitive" } },
+      { description: { contains: search, mode: "insensitive" } },
+    ];
   }
-}
+  if (status) where.status = status;
+  if (industry) where.industry = industry;
+
+  const startups = await prisma.startup.findMany({
+    where,
+    include: { failureReasons: true, lessonsLearned: true },
+    orderBy: { fundingRaised: "desc" },
+  });
+
+  return Response.json(startups);
+});

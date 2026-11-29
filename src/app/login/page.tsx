@@ -4,7 +4,13 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/context/auth";
-import { Skull, Mail, Lock, ArrowRight, Eye, EyeOff, Sparkles, AlertCircle } from "lucide-react";
+import { safeRedirectPath } from "@/lib/auth/redirect";
+import { Skull, Mail, Lock, ArrowRight, Eye, EyeOff, AlertCircle } from "lucide-react";
+
+// Read at call time (client only) so no Suspense boundary is needed. Only same-origin paths are accepted.
+function redirectTarget(): string {
+  return safeRedirectPath(new URLSearchParams(window.location.search).get("next"));
+}
 
 export default function LoginPage() {
   const { login, isAuthenticated, isLoading } = useAuth();
@@ -21,7 +27,7 @@ export default function LoginPage() {
   // Redirect if already logged in
   useEffect(() => {
     if (isAuthenticated) {
-      router.push("/dashboard");
+      router.push(redirectTarget());
     }
   }, [isAuthenticated, router]);
 
@@ -52,26 +58,9 @@ export default function LoginPage() {
     setIsSubmitting(false);
 
     if (result.success) {
-      router.push("/dashboard");
+      router.push(redirectTarget());
     } else {
       setFormError(result.error || "Login failed. Please try again.");
-    }
-  };
-
-  const handleDemoLogin = async () => {
-    setEmail("admin@graveyard.com");
-    setPassword("admin123");
-    setFormError("");
-    setTouched({ email: true, password: true });
-
-    setIsSubmitting(true);
-    const result = await login("admin@graveyard.com", "admin123");
-    setIsSubmitting(false);
-
-    if (result.success) {
-      router.push("/dashboard");
-    } else {
-      setFormError(result.error || "Demo login failed");
     }
   };
 
@@ -216,25 +205,6 @@ export default function LoginPage() {
             )}
           </button>
         </form>
-
-        <div className="relative flex py-2 items-center text-xs">
-          <div className="flex-grow border-t border-border/40"></div>
-          <span className="flex-shrink mx-4 text-muted-foreground/50 font-semibold uppercase tracking-widest text-[9px]">
-            Demo Sandbox
-          </span>
-          <div className="flex-grow border-t border-border/40"></div>
-        </div>
-
-        {/* Demo Fast Login Shortcut */}
-        <button
-          type="button"
-          onClick={handleDemoLogin}
-          disabled={isSubmitting}
-          className="w-full py-3 border border-primary/25 bg-primary/5 hover:bg-primary/10 text-primary font-bold text-xs uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2"
-        >
-          <Sparkles className="h-4 w-4 text-primary shrink-0" />
-          Quick Demo Login
-        </button>
 
         {/* Signup Redirect link */}
         <div className="text-center pt-2">

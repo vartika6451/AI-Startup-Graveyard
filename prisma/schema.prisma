@@ -17,9 +17,14 @@ model Startup {
   foundedYear   Int
   closedYear    Int?
   website       String?
+  deletedAt     DateTime?
   failureReasons FailureReason[]
   lessonsLearned LessonLearned[]
 
+  @@index([industry])
+  @@index([status])
+  @@index([foundedYear])
+  @@index([closedYear])
   @@map("startups")
 }
 
@@ -52,21 +57,99 @@ model MarketTrend {
 }
 
 model StartupAnalysis {
-  id             String   @id @default(uuid())
-  startupIdea    String   @db.Text
-  analysisResult Json     // Stores structured JSON response from mock AI
-  createdAt      DateTime @default(now())
+  id             String    @id @default(uuid())
+  startupIdea    String    @db.Text
+  analysisResult Json      // Stores structured JSON response from the heuristic analysis engine
+  createdAt      DateTime  @default(now())
+  // Nullable: rows created before accounts were linked have no owner and are visible to nobody.
+  userId         String?
+  user           User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  deletedAt      DateTime?
 
+  @@index([userId, createdAt])
   @@map("startupAnalyses")
+}
+
+enum Role {
+  FREE
+  PREMIUM
+  RESEARCHER
+  ADMIN
 }
 
 model User {
   id        String   @id @default(uuid())
   name      String
   email     String   @unique
-  password  String   // Hashed password
-  role      String   // "Founder", "VC Investor", etc.
+  password  String   // scrypt hash (legacy PBKDF2 hashes are rehashed on login)
+  role      Role     @default(FREE)
+  persona   String?  // Self-described persona (Founder, VC Investor, ...). Grants no privileges.
   createdAt DateTime @default(now())
 
+  sessions           Session[]
+  analyses           StartupAnalysis[]
+  passwordResetTokens PasswordResetToken[]
+  auditLogs          AuditLog[]
+  aiUsages           AIUsage[]
+
   @@map("users")
+}
+
+model Session {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique // SHA-256 of the opaque cookie token
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ip        String?
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  @@index([userId])
+  @@map("passwordResetTokens")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([action])
+  @@map("auditLogs")
+}
+
+model AIUsage {
+  id               String   @id @default(uuid())
+  userId           String?
+  user             User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  provider         String
+  model            String?
+  promptTokens     Int?
+  completionTokens Int?
+  createdAt        DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("aiUsage")
 }

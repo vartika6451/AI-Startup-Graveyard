@@ -8,7 +8,16 @@ export interface User {
   name: string;
   email: string;
   role: string;
+  persona: string | null;
   createdAt: string;
+}
+
+function errorMessage(data: unknown, fallback: string): string {
+  if (typeof data === "object" && data !== null && "error" in data) {
+    const err = (data as { error?: { message?: unknown } }).error;
+    if (err && typeof err.message === "string") return err.message;
+  }
+  return fallback;
 }
 
 interface AuthContextType {
@@ -17,7 +26,7 @@ interface AuthContextType {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   register: (name: string, email: string, password: string, role: string) => Promise<{ success: boolean; error?: string }>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -60,13 +69,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (!response.ok) {
         setIsLoading(false);
-        return { success: false, error: data.error || "Login failed" };
+        return { success: false, error: errorMessage(data, "Login failed") };
       }
 
-      setUser(data);
+      setUser(data.user);
       setIsLoading(false);
       return { success: true };
-    } catch (err) {
+    } catch {
       setIsLoading(false);
       return { success: false, error: "Network or server connection failed" };
     }
@@ -85,13 +94,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (!response.ok) {
         setIsLoading(false);
-        return { success: false, error: data.error || "Registration failed" };
+        return { success: false, error: errorMessage(data, "Registration failed") };
       }
 
-      setUser(data);
+      setUser(data.user);
       setIsLoading(false);
       return { success: true };
-    } catch (err) {
+    } catch {
       setIsLoading(false);
       return { success: false, error: "Network or server connection failed" };
     }

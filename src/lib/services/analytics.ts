@@ -259,6 +259,7 @@ function getIdeaBreakdown(text: string): IdeaBreakdown {
 export async function findSimilarStartups(industry: string, text: string): Promise<SimilarStartupInfo[]> {
   // Try to find startups in the database by matching industry or name
   const dbStartups = await prisma.startup.findMany({
+    where: { deletedAt: null },
     include: {
       failureReasons: true,
     },

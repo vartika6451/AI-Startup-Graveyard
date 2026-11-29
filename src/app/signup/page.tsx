@@ -48,8 +48,8 @@ export default function SignupPage() {
       setFormError("Please enter a valid email address");
       return;
     }
-    if (!password || password.length < 6) {
-      setFormError("Password must be at least 6 characters long");
+    if (!password || password.length < 10) {
+      setFormError("Password must be at least 10 characters long");
       return;
     }
 
@@ -225,7 +225,7 @@ export default function SignupPage() {
                 }}
                 onBlur={() => setTouched({ ...touched, password: true })}
                 className={`w-full pl-10.5 pr-11 py-3 bg-[#131d2b]/60 border rounded-xl text-sm transition-all focus:outline-none focus:ring-2 placeholder:text-muted-foreground/50 ${
-                  touched.password && password.length < 6
+                  touched.password && password.length < 10
                     ? "border-destructive/60 focus:ring-destructive/30"
                     : "border-border/80 focus:border-primary/80 focus:ring-primary/20"
                 }`}
@@ -241,8 +241,8 @@ export default function SignupPage() {
             {touched.password && !password && (
               <span className="text-[10px] text-destructive-foreground font-semibold">Password is required</span>
             )}
-            {touched.password && password && password.length < 6 && (
-              <span className="text-[10px] text-destructive-foreground font-semibold">Must be at least 6 characters</span>
+            {touched.password && password && password.length < 10 && (
+              <span className="text-[10px] text-destructive-foreground font-semibold">Must be at least 10 characters</span>
             )}
           </div>
 

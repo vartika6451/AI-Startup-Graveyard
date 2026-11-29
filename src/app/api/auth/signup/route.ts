@@ -1,60 +1,43 @@
-import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { withApi } from "@/lib/api/handler";
+import { errors, readJsonBody } from "@/lib/api/errors";
 import { hashPassword } from "@/lib/services/crypto";
-import { cookies } from "next/headers";
+import { signupSchema } from "@/lib/validation/schemas";
+import { clientIp, enforceRateLimit } from "@/lib/rate-limit/enforce";
+import { RULES } from "@/lib/rate-limit";
+import { publicUser, startSession } from "@/lib/auth/server";
 
-export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const { name, email, password, role } = body;
+export const POST = withApi(async (request) => {
+  await enforceRateLimit(`signup:ip:${clientIp(request)}`, RULES.signupIp);
 
-    if (!name || !email || !password || !role) {
-      return NextResponse.json({ error: "All fields are required" }, { status: 400 });
-    }
+  const { name, email, password, role } = signupSchema.parse(await readJsonBody(request));
 
-    const normalizedEmail = email.toLowerCase().trim();
+  const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  if (existing) throw errors.conflict("An account with this email already exists");
 
-    // Check database for existing email
-    const existingUser = await prisma.user.findUnique({
-      where: { email: normalizedEmail },
-    });
+  // The submitted "role" is only a self-described persona. Privileges always start at FREE.
+  const user = await prisma.user.create({
+    data: {
+      name,
+      email,
+      password: await hashPassword(password),
+      role: "FREE",
+      persona: role ?? null,
+    },
+  });
 
-    if (existingUser) {
-      return NextResponse.json({ error: "An account with this email already exists" }, { status: 400 });
-    }
-
-    // Create user in PostgreSQL
-    const hashedPassword = hashPassword(password);
-    const user = await prisma.user.create({
-      data: {
-        name: name.trim(),
-        email: normalizedEmail,
-        password: hashedPassword,
-        role,
-      },
-    });
-
-    const userPayload = {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      createdAt: user.createdAt.toISOString(),
-    };
-
-    // Store user session in HTTP-Only Cookie
-    const cookieStore = await cookies();
-    cookieStore.set("sg_session", JSON.stringify(userPayload), {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7, // 1 week
-      path: "/",
-    });
-
-    return NextResponse.json(userPayload);
-  } catch (error) {
-    console.error("Signup Route Error:", error);
-    return NextResponse.json({ error: "Internal database signup error" }, { status: 500 });
-  }
-}
+  await startSession(user.id, request);
+  return Response.json(
+    {
+      user: publicUser({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        persona: user.persona,
+        createdAt: user.createdAt,
+      }),
+    },
+    { status: 201 },
+  );
+});

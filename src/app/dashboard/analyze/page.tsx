@@ -163,7 +163,7 @@ function AnalyzeContent() {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || "Analysis failed.");
+        throw new Error(data?.error?.message || "Analysis failed.");
       }
 
       // Enforce the mock delay from settings

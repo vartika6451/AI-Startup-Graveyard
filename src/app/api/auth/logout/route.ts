@@ -1,13 +1,15 @@
-import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
+import { withApi } from "@/lib/api/handler";
+import { requireUser, endSession } from "@/lib/auth/server";
+import { prismaSessionStore } from "@/lib/auth/prisma-store";
+import { revokeAllSessions } from "@/lib/auth/session";
 
-export async function POST() {
-  try {
-    const cookieStore = await cookies();
-    cookieStore.delete("sg_session");
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Auth Logout Route Error:", error);
-    return NextResponse.json({ error: "Failed to log out" }, { status: 500 });
+/** POST /api/auth/logout revokes this session. POST /api/auth/logout?all=1 revokes every session of the user. */
+export const POST = withApi(async (request) => {
+  const revokeAll = new URL(request.url).searchParams.get("all") === "1";
+  if (revokeAll) {
+    const user = await requireUser();
+    await revokeAllSessions(prismaSessionStore, user.id);
   }
-}
+  await endSession();
+  return Response.json({ success: true });
+});
