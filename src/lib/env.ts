@@ -1,0 +1,56 @@
+import { z } from "./validation/index.ts";
+
+/**
+ * Server-side environment validation. Read lazily (not at import time) so
+ * `next build` does not require runtime secrets. Never import this from a
+ * client component. AUTH_SECRET is optional because sessions are opaque DB-backed
+ * tokens; it is only used to verify legacy password hashes. If set it must be
+ * at least 32 characters.
+ */
+
+const envSchema = z.object({
+  DATABASE_URL: z.string().min(1),
+  AUTH_SECRET: z.string().min(32).optional(),
+  NODE_ENV: z.enum(["development", "test", "production"]).optional(),
+  OPENAI_API_KEY: z.string().min(1).optional(),
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  LEGACY_PASSWORD_SALT: z.string().min(1).optional(),
+});
+
+export type Env = {
+  DATABASE_URL: string;
+  AUTH_SECRET: string | undefined;
+  NODE_ENV: "development" | "test" | "production" | undefined;
+  OPENAI_API_KEY: string | undefined;
+  ANTHROPIC_API_KEY: string | undefined;
+  LEGACY_PASSWORD_SALT: string | undefined;
+};
+
+export function parseEnv(source: Record<string, string | undefined>): Env {
+  const picked: Record<string, string | undefined> = {};
+  for (const key of Object.keys(envSchema.shape)) {
+    const value = source[key];
+    picked[key] = value === "" ? undefined : value;
+  }
+  const result = envSchema.safeParse(picked);
+  if (!result.success) {
+    // Names only: never echo values.
+    throw new Error(`Invalid environment configuration: ${result.error.message}`);
+  }
+  const d = result.data;
+  return {
+    DATABASE_URL: d.DATABASE_URL,
+    AUTH_SECRET: d.AUTH_SECRET,
+    NODE_ENV: d.NODE_ENV,
+    OPENAI_API_KEY: d.OPENAI_API_KEY,
+    ANTHROPIC_API_KEY: d.ANTHROPIC_API_KEY,
+    LEGACY_PASSWORD_SALT: d.LEGACY_PASSWORD_SALT,
+  };
+}
+
+let cached: Env | undefined;
+
+export function getEnv(): Env {
+  if (!cached) cached = parseEnv(process.env);
+  return cached;
+}
