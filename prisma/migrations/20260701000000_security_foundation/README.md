@@ -25,7 +25,27 @@ are one-way:
 
 Passwords stored with the old PBKDF2 scheme still work and are upgraded on login. If the
 old accounts were created while `AUTH_SECRET` was unset, set `LEGACY_PASSWORD_SALT` to the
-value the old code used as fallback so those users can log in once.
+value the old code used as fallback so those users can log in once. The old fallback was
+the literal `startup_graveyard_salt_2026_due_diligence` (`HASH_SALT` in
+`src/lib/services/crypto.ts` at commit `06d794c`, PBKDF2-SHA512, 1000 iterations). Recover it
+with `git show 06d794c:src/lib/services/crypto.ts`. Remove `LEGACY_PASSWORD_SALT` once users
+have logged in (each login rehashes to scrypt).
+
+## Demo account
+
+The removed "Quick Demo Login" button used `admin@graveyard.com` / `admin123`. If that
+account exists in the target database it still works (as `FREE`). Check and remove it:
+
+```sql
+SELECT "id", "email" FROM "users" WHERE "email" = 'admin@graveyard.com';
+DELETE FROM "users" WHERE "email" = 'admin@graveyard.com';
+```
+
+## Notes on re-running
+
+The `Role` type creation and the `persona` column are idempotent, and the text default on
+`users.role` is dropped before the enum cast (it would otherwise make the cast fail). Still
+test on a copy, since the migration was never executed.
 
 Promote an administrator explicitly:
 

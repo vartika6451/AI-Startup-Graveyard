@@ -20,11 +20,11 @@ Only the `main` branch is supported.
 
 ## Residual risks
 
-- Rate limiter state is per process, so it is weaker with several instances. X-Forwarded-For is trusted for the client IP, which is only correct behind a proxy that sets it.
+- Rate limiter state is per process, so it is weaker with several instances. X-Forwarded-For is trusted for the client IP, which is only correct behind a proxy that sets it. Without either header all clients share one "unknown" bucket (a warning is logged once). Eviction at 10,000 keys is least-recently-used, so a flood of spoofed keys can still displace idle counters. Failed logins are counted per email and IP, so a third party cannot lock a victim out, but a distributed attacker is limited only by the per-IP limit.
 - CSP allows `'unsafe-inline'` scripts because Next.js injects inline bootstrap code. A nonce-based CSP is not implemented.
 - scrypt is used instead of Argon2id (dependency could not be installed). It is acceptable but Argon2id is the recommended upgrade.
 - Password reset emails are not sent (no mail provider). Tokens are logged only in development.
-- `/dashboard` middleware checks cookie presence only. Server components for Dashboard and Saved verify the session; the other dashboard pages show public reference data without a server-side session check.
+- `/dashboard` middleware checks cookie presence only. Server components for Dashboard and Saved verify the session; the Database, Patterns and Trends server pages also require a session before querying. The Analyze page is a client page; its data comes from API routes that require a session.
 - Signup reveals whether an email is already registered.
 - No CSRF token. State-changing routes rely on SameSite=Lax cookies and JSON bodies.
 - No two-factor authentication, no account lockout beyond rate limits, no password breach check.

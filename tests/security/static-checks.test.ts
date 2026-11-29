@@ -52,6 +52,21 @@ test("private API routes require a user", () => {
   }
 });
 
+test("dashboard server pages that query the DB check the session", () => {
+  for (const rel of ["database", "patterns", "trends"]) {
+    const text = readFileSync(join(root, `src/app/dashboard/${rel}/page.tsx`), "utf8");
+    const check = text.indexOf("getCurrentUser()");
+    assert.ok(check !== -1, rel);
+    assert.ok(check < text.indexOf("prisma."), `${rel}: session check must precede the query`);
+  }
+});
+
+test("password reset claims the token inside the transaction", () => {
+  const text = readFileSync(join(root, "src/app/api/auth/password-reset/confirm/route.ts"), "utf8");
+  assert.ok(text.indexOf("$transaction(async") !== -1);
+  assert.ok(text.indexOf("$transaction(async") < text.indexOf("usedAt: now"));
+});
+
 test("security headers are configured", async () => {
   const saved = process.env.NODE_ENV;
   Object.assign(process.env, { NODE_ENV: "production" });

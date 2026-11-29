@@ -20,18 +20,19 @@ export const POST = withApi(async (request) => {
   }
 
   const newHash = await hashPassword(password);
-  // Single-use: the conditional update fails (count 0) if the token was consumed concurrently.
-  const claimed = await prisma.passwordResetToken.updateMany({
-    where: { id: record.id, usedAt: null },
-    data: { usedAt: now },
-  });
-  if (claimed.count === 0) throw errors.badRequest("Reset token is invalid or expired");
-
-  await prisma.$transaction([
-    prisma.user.update({ where: { id: record.userId }, data: { password: newHash } }),
+  // Claim, password write and session revocation commit together: if the write
+  // fails the token is not consumed. The conditional update returns count 0 if the
+  // token was consumed concurrently (single use).
+  await prisma.$transaction(async (tx) => {
+    const claimed = await tx.passwordResetToken.updateMany({
+      where: { id: record.id, usedAt: null },
+      data: { usedAt: now },
+    });
+    if (claimed.count === 0) throw errors.badRequest("Reset token is invalid or expired");
+    await tx.user.update({ where: { id: record.userId }, data: { password: newHash } });
     // A password reset signs the account out everywhere.
-    prisma.session.updateMany({ where: { userId: record.userId, revokedAt: null }, data: { revokedAt: now } }),
-  ]);
+    await tx.session.updateMany({ where: { userId: record.userId, revokedAt: null }, data: { revokedAt: now } });
+  });
   await writeAudit({ userId: record.userId, action: "auth.password_reset", ip });
 
   return Response.json({ success: true });

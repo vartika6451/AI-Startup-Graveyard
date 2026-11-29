@@ -12,6 +12,10 @@ export interface RateLimitResult {
 /** Interface so a shared store (e.g. Redis) can replace the in-memory limiter. */
 export interface RateLimiter {
   check(key: string, rule: RateLimitRule, now?: number): Promise<RateLimitResult>;
+  /** Reports whether a hit would be allowed, without recording one. */
+  peek(key: string, rule: RateLimitRule, now?: number): Promise<RateLimitResult>;
+  /** Forgets the counter for a key (e.g. after a successful login). */
+  reset(key: string): Promise<void>;
 }
 
 /**
@@ -30,6 +34,8 @@ export class MemoryRateLimiter implements RateLimiter {
   async check(key: string, rule: RateLimitRule, now: number = Date.now()): Promise<RateLimitResult> {
     const windowStart = now - rule.windowMs;
     const recent = (this.hits.get(key) ?? []).filter((t) => t > windowStart);
+    // Re-insert so Map order is least recently used first (see prune).
+    this.hits.delete(key);
 
     if (recent.length >= rule.limit) {
       this.hits.set(key, recent);
@@ -43,11 +49,26 @@ export class MemoryRateLimiter implements RateLimiter {
     return { allowed: true, remaining: rule.limit - recent.length, retryAfterSec: 0 };
   }
 
+  async peek(key: string, rule: RateLimitRule, now: number = Date.now()): Promise<RateLimitResult> {
+    const windowStart = now - rule.windowMs;
+    const recent = (this.hits.get(key) ?? []).filter((t) => t > windowStart);
+    if (recent.length >= rule.limit) {
+      const retryAfterMs = recent[0] + rule.windowMs - now;
+      return { allowed: false, remaining: 0, retryAfterSec: Math.max(1, Math.ceil(retryAfterMs / 1000)) };
+    }
+    return { allowed: true, remaining: rule.limit - recent.length, retryAfterSec: 0 };
+  }
+
+  async reset(key: string): Promise<void> {
+    this.hits.delete(key);
+  }
+
   private prune(windowStart: number): void {
     for (const [key, times] of this.hits) {
       if (times.length === 0 || times[times.length - 1] <= windowStart) this.hits.delete(key);
     }
-    // Still over the cap (many active keys): drop the oldest entries.
+    // Still over the cap (many active keys): drop the least recently used entries,
+    // so counters that are being hit (an attacker's or a victim's) outlive idle ones.
     while (this.hits.size > this.maxKeys) {
       const oldest = this.hits.keys().next();
       if (oldest.done) break;
@@ -65,7 +86,7 @@ export function getRateLimiter(): RateLimiter {
 
 export const RULES = {
   loginIp: { limit: 20, windowMs: 15 * 60 * 1000 },
-  loginEmail: { limit: 5, windowMs: 15 * 60 * 1000 },
+  loginFail: { limit: 5, windowMs: 15 * 60 * 1000 },
   signupIp: { limit: 5, windowMs: 60 * 60 * 1000 },
   analyzeUser: { limit: 10, windowMs: 60 * 1000 },
   resetIp: { limit: 5, windowMs: 60 * 60 * 1000 },

@@ -10,11 +10,13 @@ test("safeRedirectPath allows same-origin paths only", () => {
   }
 });
 
-test("parseEnv requires DATABASE_URL and a long AUTH_SECRET when set, without echoing values", () => {
+test("parseEnv requires DATABASE_URL, accepts a short AUTH_SECRET, and does not echo values", () => {
   assert.throws(() => parseEnv({}), /DATABASE_URL/);
-  assert.throws(() => parseEnv({ DATABASE_URL: "postgres://u:p@h/db", AUTH_SECRET: "short-secret-value" }), (e: unknown) => {
-    return e instanceof Error && e.message.includes("AUTH_SECRET") && !e.message.includes("short-secret-value");
+  assert.throws(() => parseEnv({ DATABASE_URL: "", AUTH_SECRET: "short-secret-value" }), (e: unknown) => {
+    return e instanceof Error && e.message.includes("DATABASE_URL") && !e.message.includes("short-secret-value");
   });
+  // AUTH_SECRET is only a legacy salt: existing short values must not break the app.
+  assert.equal(parseEnv({ DATABASE_URL: "postgres://u:p@h/db", AUTH_SECRET: "mysecret" }).AUTH_SECRET, "mysecret");
   const env = parseEnv({ DATABASE_URL: "postgres://u:p@h/db", AUTH_SECRET: "", OPENAI_API_KEY: "" });
   assert.equal(env.AUTH_SECRET, undefined);
   assert.equal(env.OPENAI_API_KEY, undefined);

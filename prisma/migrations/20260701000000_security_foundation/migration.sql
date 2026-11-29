@@ -18,13 +18,19 @@ CREATE TABLE IF NOT EXISTS "users" (
 CREATE UNIQUE INDEX IF NOT EXISTS "users_email_key" ON "users"("email");
 
 -- CreateEnum
-CREATE TYPE "Role" AS ENUM ('FREE', 'PREMIUM', 'RESEARCHER', 'ADMIN');
+DO $$ BEGIN
+    CREATE TYPE "Role" AS ENUM ('FREE', 'PREMIUM', 'RESEARCHER', 'ADMIN');
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
 
 -- Data-preserving role conversion: the old free-text role (Founder, VC Investor, ...)
 -- was a self-selected persona with no privileges. Keep it in "persona", and map every
 -- existing user to FREE. Promote administrators explicitly afterwards (see README.md).
-ALTER TABLE "users" ADD COLUMN "persona" TEXT;
-UPDATE "users" SET "persona" = "role";
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "persona" TEXT;
+UPDATE "users" SET "persona" = "role"::TEXT WHERE "persona" IS NULL;
+-- A text default cannot be cast to the enum, so drop it before the type change.
+ALTER TABLE "users" ALTER COLUMN "role" DROP DEFAULT;
 ALTER TABLE "users" ALTER COLUMN "role" TYPE "Role" USING ('FREE'::"Role");
 ALTER TABLE "users" ALTER COLUMN "role" SET DEFAULT 'FREE';
 

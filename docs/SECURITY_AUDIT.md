@@ -67,7 +67,7 @@ Consequence: every finding below comes from static reading of the code. Nothing 
 - **Consequences:** Privilege escalation once roles gain meaning. Credential stuffing is unthrottled. Account enumeration via the signup error message (signup/route.ts:23).
 - **Recommended fix:** Zod schemas at every route boundary. Role as a Prisma enum with a server-assigned default. Rate limit by IP and email.
 - **Fixed:** yes (code); not runtime-verified
-- **How tested:** Every route validates its body, query or params with `src/lib/validation` (Zod-compatible in-repo module). Signup role is only an allow-listed persona stored in `users.persona`; privilege `role` is a Prisma enum that starts at FREE. Rate limits (in-memory, per process) on login, signup, analyze and password reset. Password minimum raised to 10. Tested with node:test (`tests/unit/validation.test.ts`, `rate-limit.test.ts`). Residual: limiter state is per instance; the signup response still reveals whether an email is registered. Not verified: `tsc`, `next lint`, `next build`, `prisma generate`, any run against PostgreSQL or a running server (none available in this environment).
+- **How tested:** Every route validates its body, query or params with `src/lib/validation` (Zod-compatible in-repo module). Signup role is only an allow-listed persona stored in `users.persona`; privilege `role` is a Prisma enum that starts at FREE. Rate limits (in-memory, per process) on login, signup, analyze and password reset. Password minimum raised to 10. Tested with node:test (`tests/unit/validation.test.ts`, `rate-limit.test.ts`). Review follow-ups: the login limiter counts only failed attempts, keyed on email and IP, and resets on success (no third-party lockout); eviction is LRU; `AUTH_SECRET` has no length requirement (it is only a legacy salt); password reset claims the token inside the same transaction as the password write. Residual: limiter state is per instance; requests with no proxy IP header share an "unknown" bucket; the signup response still reveals whether an email is registered. Not verified: `tsc`, `next lint`, `next build`, `prisma generate`, any run against PostgreSQL or a running server (none available in this environment).
 
 ### SEC-006: Analyze endpoint: no validation, no auth, no limits, leaks errors
 - **Location:** src/app/api/analyze/route.ts:7,20,34
@@ -87,7 +87,7 @@ Consequence: every finding below comes from static reading of the code. Nothing 
 - **Consequences:** Dashboard data, including all saved analyses, is potentially readable without login.
 - **Recommended fix:** Add middleware or a server-side session check that redirects before rendering; scope queries by user.
 - **Fixed:** partly
-- **How tested:** `src/middleware.ts` redirects `/dashboard/*` to `/login?next=...` when the session cookie is absent (presence check only). The Dashboard and Saved server pages call `getCurrentUser()` and redirect when the session is invalid. Other dashboard server pages (patterns, trends, database, analyze) still render reference data without a server-side session check; the data is the public reference set, but the check is not there. Open-redirect handling tested with node:test (`tests/unit/redirect-env.test.ts`). The middleware itself was not executed. Not verified: `tsc`, `next lint`, `next build`, `prisma generate`, any run against PostgreSQL or a running server (none available in this environment).
+- **How tested:** `src/middleware.ts` redirects `/dashboard/*` to `/login?next=...` when the session cookie is absent (presence check only). The Dashboard and Saved server pages call `getCurrentUser()` and redirect when the session is invalid. The Database, Patterns and Trends server pages now also call `getCurrentUser()` before querying and redirect to `/login`, matching `/api/startups`. The Analyze page is a client component and only reaches data through session-protected API routes. Open-redirect handling tested with node:test (`tests/unit/redirect-env.test.ts`). The middleware itself was not executed. Not verified: `tsc`, `next lint`, `next build`, `prisma generate`, any run against PostgreSQL or a running server (none available in this environment).
 
 ### SEC-008: No security headers
 - **Location:** next.config.ts:3-5
@@ -123,7 +123,7 @@ Consequence: every finding below comes from static reading of the code. Nothing 
 
 | Check | Result |
 |---|---|
-| `npm test` (node:test, Node 22 `--experimental-strip-types`) | Run: 59 tests, 58 pass, 1 skipped (DB integration, `TEST_DATABASE_URL` not set), 0 fail. |
+| `npm test` (node:test, Node 22 `--experimental-strip-types`) | Run: 64 tests, 63 pass, 1 skipped (DB integration, `TEST_DATABASE_URL` not set), 0 fail. |
 | `npx tsc --noEmit`, `npm run lint`, `npm run build`, `npx prisma generate` | Not run (dependencies cannot be installed). Code was reviewed by hand for type correctness only. |
 | `prisma migrate deploy` on an empty database and on one at the init migration | Not run (no PostgreSQL). The migration SQL is hand-written and unexecuted. |
 | Argon2id, Zod, Vitest | Not used (cannot be installed). scrypt, an in-repo validation module and node:test were used. See ADR-002 in docs/ARCHITECTURE.md. |

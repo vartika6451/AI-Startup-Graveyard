@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MemoryRateLimiter } from "../../src/lib/rate-limit/index.ts";
-import { enforceRateLimit, clientIp } from "../../src/lib/rate-limit/enforce.ts";
+import { assertNotRateLimited, enforceRateLimit, clientIp } from "../../src/lib/rate-limit/enforce.ts";
 import { ApiError } from "../../src/lib/api/errors.ts";
 
 const rule = { limit: 3, windowMs: 1000 };
@@ -41,6 +41,37 @@ test("memory is bounded by maxKeys", async () => {
   const l = new MemoryRateLimiter(5);
   for (let i = 0; i < 50; i++) await l.check(`k${i}`, rule, 1000);
   assert.ok((l as unknown as { hits: Map<string, number[]> }).hits.size <= 5);
+});
+
+test("LRU eviction keeps recently used counters", async () => {
+  const l = new MemoryRateLimiter(3);
+  const r = { limit: 1, windowMs: 100000 };
+  await l.check("victim", r, 1000); // now at its limit
+  for (let i = 0; i < 20; i++) {
+    await l.check("victim", r, 1001 + i); // still being hit, stays most recent
+    await l.check(`spoof${i}`, r, 1001 + i);
+  }
+  assert.equal((await l.check("victim", r, 2000)).allowed, false);
+});
+
+test("peek does not count and reset clears", async () => {
+  const l = new MemoryRateLimiter();
+  for (let i = 0; i < 10; i++) assert.equal((await l.peek("k", rule, 1000)).allowed, true);
+  for (let i = 0; i < 3; i++) await l.check("k", rule, 1000);
+  assert.equal((await l.peek("k", rule, 1001)).allowed, false);
+  await l.reset("k");
+  assert.equal((await l.peek("k", rule, 1001)).allowed, true);
+});
+
+test("failure-only login limit: successes never lock out, other IPs are unaffected", async () => {
+  const l = new MemoryRateLimiter();
+  const failRule = { limit: 5, windowMs: 1000 };
+  // Successful logins never call check, so peek always allows.
+  for (let i = 0; i < 20; i++) await assertNotRateLimited("login:fail:v@x.com:1.1.1.1", failRule, l);
+  // Attacker fails from their own IP; the victim's key (different IP) is untouched.
+  for (let i = 0; i < 5; i++) await enforceRateLimit("login:fail:v@x.com:9.9.9.9", failRule, l);
+  await assert.rejects(() => assertNotRateLimited("login:fail:v@x.com:9.9.9.9", failRule, l));
+  await assertNotRateLimited("login:fail:v@x.com:1.1.1.1", failRule, l);
 });
 
 test("enforceRateLimit throws 429 with Retry-After", async () => {

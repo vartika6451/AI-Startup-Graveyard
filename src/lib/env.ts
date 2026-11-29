@@ -4,13 +4,13 @@ import { z } from "./validation/index.ts";
  * Server-side environment validation. Read lazily (not at import time) so
  * `next build` does not require runtime secrets. Never import this from a
  * client component. AUTH_SECRET is optional because sessions are opaque DB-backed
- * tokens; it is only used to verify legacy password hashes. If set it must be
- * at least 32 characters.
+ * tokens; it is only used as a salt to verify legacy password hashes, so it has no
+ * length requirement (existing deployments may carry a short value).
  */
 
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
-  AUTH_SECRET: z.string().min(32).optional(),
+  AUTH_SECRET: z.string().min(1).optional(),
   NODE_ENV: z.enum(["development", "test", "production"]).optional(),
   OPENAI_API_KEY: z.string().min(1).optional(),
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
