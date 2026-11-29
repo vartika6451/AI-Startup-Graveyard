@@ -1,20 +1,26 @@
 import React from "react";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth/server";
 import DashboardClient from "./DashboardClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?next=/dashboard");
+
   // Fetch statistics in parallel
   const [startupsCount, analysesCount, failureReasons, recentAnalyses, marketTrends] = await Promise.all([
-    prisma.startup.count(),
-    prisma.startupAnalysis.count(),
+    prisma.startup.count({ where: { deletedAt: null } }),
+    prisma.startupAnalysis.count({ where: { userId: user.id, deletedAt: null } }),
     prisma.failureReason.findMany({
       select: {
         category: true,
       },
     }),
     prisma.startupAnalysis.findMany({
+      where: { userId: user.id, deletedAt: null },
       take: 4,
       orderBy: {
         createdAt: "desc",

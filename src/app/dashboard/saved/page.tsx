@@ -1,21 +1,23 @@
 import React from "react";
-import { prisma } from "@/lib/db";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth/server";
+import { listAnalyses } from "@/lib/services/analyses";
+import { prismaAnalysisRepo } from "@/lib/services/analyses-repo";
+import type { StartupAnalysisResult } from "@/lib/services/analytics";
 import SavedClient from "./SavedClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function SavedPage() {
-  const reports = await prisma.startupAnalysis.findMany({
-    orderBy: {
-      createdAt: "desc",
-    },
-  });
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?next=/dashboard/saved");
 
-  // Map database json results to typescript structure
-  const formattedReports = reports.map((r: { id: string; startupIdea: string; analysisResult: any; createdAt: Date }) => ({
+  const reports = await listAnalyses(prismaAnalysisRepo, user);
+
+  const formattedReports = reports.map((r) => ({
     id: r.id,
     startupIdea: r.startupIdea,
-    analysisResult: r.analysisResult as any,
+    analysisResult: r.analysisResult as StartupAnalysisResult,
     createdAt: r.createdAt.toISOString(),
   }));
 

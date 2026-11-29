@@ -1,19 +1,7 @@
-import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
+import { withApi } from "@/lib/api/handler";
+import { getCurrentUser, publicUser } from "@/lib/auth/server";
 
-export async function GET() {
-  try {
-    const cookieStore = await cookies();
-    const sessionCookie = cookieStore.get("sg_session");
-
-    if (!sessionCookie || !sessionCookie.value) {
-      return NextResponse.json({ user: null });
-    }
-
-    const userData = JSON.parse(sessionCookie.value);
-    return NextResponse.json({ user: userData });
-  } catch (error) {
-    console.error("Auth Me Route Error:", error);
-    return NextResponse.json({ user: null });
-  }
-}
+export const GET = withApi(async () => {
+  const user = await getCurrentUser();
+  return Response.json({ user: user ? publicUser(user) : null });
+});

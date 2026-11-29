@@ -1,36 +1,32 @@
-import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { withApi } from "@/lib/api/handler";
+import { readJsonBody } from "@/lib/api/errors";
 import { analyzeIdea } from "@/lib/services/analytics";
+import { analyzeSchema } from "@/lib/validation/schemas";
+import { enforceRateLimit } from "@/lib/rate-limit/enforce";
+import { RULES } from "@/lib/rate-limit";
+import { requireUser } from "@/lib/auth/server";
 
-export async function POST(request: Request) {
-  try {
-    const { name, description } = await request.json();
+export const POST = withApi(async (request) => {
+  const user = await requireUser();
+  await enforceRateLimit(`analyze:user:${user.id}`, RULES.analyzeUser);
 
-    if (!name || !description) {
-      return NextResponse.json({ error: "Name and description are required" }, { status: 400 });
-    }
+  const { name, description } = analyzeSchema.parse(await readJsonBody(request));
+  const analysisResult = await analyzeIdea(name, description);
 
-    // Run the analytics service
-    const analysisResult = await analyzeIdea(name, description);
+  const saved = await prisma.startupAnalysis.create({
+    data: {
+      startupIdea: `${name}: ${description}`,
+      // JSON round trip yields a plain JSON value that satisfies Prisma's input type.
+      analysisResult: JSON.parse(JSON.stringify(analysisResult)) as Prisma.InputJsonValue,
+      userId: user.id,
+    },
+  });
 
-    // Save to DB
-    const saved = await prisma.startupAnalysis.create({
-      data: {
-        startupIdea: `${name}: ${description}`,
-        analysisResult: analysisResult as any, // Cast to JSON-safe structure
-      },
-    });
-
-    // Attach saved ID for tracking/saving checks in UI
-    const finalResponse = {
-      ...analysisResult,
-      savedId: saved.id,
-      createdAt: saved.createdAt,
-    };
-
-    return NextResponse.json(finalResponse);
-  } catch (error: any) {
-    console.error("Error during analysis:", error);
-    return NextResponse.json({ error: error?.message || "Failed to analyze startup idea" }, { status: 500 });
-  }
-}
+  return Response.json({
+    ...analysisResult,
+    savedId: saved.id,
+    createdAt: saved.createdAt,
+  });
+});

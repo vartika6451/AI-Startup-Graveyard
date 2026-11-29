@@ -18,7 +18,6 @@ import {
   Menu,
   X,
   Skull,
-  RotateCcw,
   LogOut,
 } from "lucide-react";
 
@@ -44,7 +43,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const { theme, toggleTheme } = useTheme();
   const { user, isAuthenticated, isLoading, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [resetting, setResetting] = useState(false);
 
   // Protected Route Logic
   useEffect(() => {
@@ -52,27 +50,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       router.push("/login");
     }
   }, [isLoading, isAuthenticated, router]);
-
-  const handleResetDB = async () => {
-    if (!confirm("Are you sure you want to reset and reseed the database? This deletes all current analysis history.")) {
-      return;
-    }
-    setResetting(true);
-    try {
-      const res = await fetch("/api/db/reset", { method: "POST" });
-      if (res.ok) {
-        alert("Database successfully reset and re-seeded!");
-        window.location.reload();
-      } else {
-        alert("Failed to reset database.");
-      }
-    } catch (err) {
-      console.error(err);
-      alert("Error resetting database.");
-    } finally {
-      setResetting(false);
-    }
-  };
 
   if (isLoading || !isAuthenticated) {
     return (
@@ -154,7 +131,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-foreground truncate">{user.name}</p>
-                    <p className="text-xs text-muted-foreground truncate">{user.role}</p>
+                    <p className="text-xs text-muted-foreground truncate">{user.persona ?? user.role}</p>
                   </div>
                 </div>
               )}
@@ -175,15 +152,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   <span>Log out</span>
                 </button>
               </div>
-
-              <button
-                onClick={handleResetDB}
-                disabled={resetting}
-                className="flex items-center justify-center gap-2 w-full py-2 rounded-lg border border-border/80 bg-transparent text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
-              >
-                <RotateCcw className={`h-3.5 w-3.5 ${resetting ? "animate-spin" : ""}`} />
-                {resetting ? "Resetting..." : "Reset Seed Data"}
-              </button>
             </div>
           </div>
         </div>
@@ -228,7 +196,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-bold text-foreground truncate">{user.name}</p>
-                <p className="text-[10px] text-muted-foreground truncate">{user.role}</p>
+                <p className="text-[10px] text-muted-foreground truncate">{user.persona ?? user.role}</p>
               </div>
             </div>
           )}
@@ -250,15 +218,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <span>Log out</span>
             </button>
           </div>
-
-          <button
-            onClick={handleResetDB}
-            disabled={resetting}
-            className="flex items-center justify-center gap-2 w-full py-1.5 rounded-md border border-border/60 bg-transparent text-[10px] text-muted-foreground/60 hover:text-foreground hover:bg-secondary transition-all"
-          >
-            <RotateCcw className={`h-3 w-3 ${resetting ? "animate-spin" : ""}`} />
-            {resetting ? "Resetting..." : "Reset Seed Data"}
-          </button>
         </div>
       </aside>
 

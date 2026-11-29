@@ -1,17 +1,15 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { withApi } from "@/lib/api/handler";
+import { requireUser } from "@/lib/auth/server";
+import { listAnalyses } from "@/lib/services/analyses";
+import { prismaAnalysisRepo } from "@/lib/services/analyses-repo";
 
-export async function GET() {
-  try {
-    const reports = await prisma.startupAnalysis.findMany({
-      orderBy: {
-        createdAt: "desc",
-      },
-    });
-
-    return NextResponse.json(reports);
-  } catch (error: any) {
-    console.error("Error fetching analyses:", error);
-    return NextResponse.json({ error: "Failed to fetch saved reports" }, { status: 500 });
-  }
-}
+export const GET = withApi(async () => {
+  const user = await requireUser();
+  const reports = await listAnalyses(prismaAnalysisRepo, user);
+  return Response.json(reports.map((r) => ({
+    id: r.id,
+    startupIdea: r.startupIdea,
+    analysisResult: r.analysisResult,
+    createdAt: r.createdAt,
+  })));
+});
