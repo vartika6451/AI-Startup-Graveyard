@@ -92,4 +92,16 @@ export const RULES = {
   resetIp: { limit: 5, windowMs: 60 * 60 * 1000 },
   resetEmail: { limit: 3, windowMs: 60 * 60 * 1000 },
   resetConfirmIp: { limit: 10, windowMs: 60 * 60 * 1000 },
+  // Startup Intelligence Engine (per user, per minute unless noted)
+  startupsList: { limit: 120, windowMs: 60 * 1000 },
+  startupDetail: { limit: 120, windowMs: 60 * 1000 },
+  intelSearch: { limit: 60, windowMs: 60 * 1000 },
+  intelSuggest: { limit: 120, windowMs: 60 * 1000 },
+  intelMatch: { limit: 10, windowMs: 60 * 1000 },
+  intelCompetitors: { limit: 20, windowMs: 60 * 1000 },
+  intelCompare: { limit: 30, windowMs: 60 * 1000 },
+  intelComparisonsRead: { limit: 120, windowMs: 60 * 1000 },
+  intelComparisonsWrite: { limit: 30, windowMs: 60 * 1000 },
+  intelHistory: { limit: 60, windowMs: 60 * 1000 },
+  intelExport: { limit: 20, windowMs: 60 * 1000 },
 } satisfies Record<string, RateLimitRule>;

@@ -54,3 +54,21 @@ export const suggestionsQuerySchema = z.object({
   q: z.string().trim().min(2).max(100),
   limit: z.number().coerce().int().min(1).max(10).default(8),
 });
+
+/** Legacy /api/startups filters plus pagination. Sorting is limited to indexed columns. */
+export const STARTUP_LIST_SORTS = ["funding_desc", "funding_asc", "name_asc", "name_desc", "founded_desc", "founded_asc"] as const;
+
+export const startupsListQuerySchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  status: z.string().trim().max(50).optional(),
+  industry: z.string().trim().max(100).optional(),
+  sort: z.enum(STARTUP_LIST_SORTS).default("funding_desc"),
+  page: z.number().coerce().int().min(1).max(1000).default(1),
+  pageSize: z.number().coerce().int().min(1).max(50).default(20),
+});
+
+/** Only csv is supported. PDF export is intentionally absent (no PDF dependency). */
+export const exportQuerySchema = z.object({
+  comparisonId: z.string().uuid(),
+  format: z.enum(["csv"]).default("csv"),
+});
