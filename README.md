@@ -3,11 +3,11 @@
 
 
 
-> Most startup tools celebrate success stories. This one studies the dead — so you don't join them.
+> Most startup tools celebrate success stories. This one studies the dead, so you don't join them.
 
-Startup Graveyard is a full-stack analytical platform that evaluates new startup ideas against a database of historical failures. Submit an idea, get back a risk report showing who tried it before, why they failed, recurring failure patterns, market timing analysis, and strategic pivot recommendations.
+Startup Graveyard is a full-stack analytical platform that compares new startup ideas with a small database of historical startups. Submit an idea and get back a keyword based heuristic report (not a trained model and not an LLM): similar stored startups, recorded failure reasons, rule based risk scores and suggested pivots. Scores are rough indicators. They are not predictions.
 
-**Built for:** Investors, founders, and analysts who want brutal honesty before writing a check or quitting their job.
+**Built for:** founders and analysts who want a structured starting point for research. The output does not replace due diligence.
 
 ---
 
@@ -15,12 +15,22 @@ Startup Graveyard is a full-stack analytical platform that evaluates new startup
 
 | Feature | Description |
 |---|---|
-| **Failure Intelligence** | Matches your idea against real historical analogues from the failure database |
-| **Risk Scoring** | Quantifies risk across dimensions — timing, competition, operations, unit economics |
-| **Pattern Recognition** | Surfaces recurring failure themes across similar dead companies |
-| **Market Timing Analysis** | Evaluates whether conditions today differ from when prior attempts failed |
-| **Pivot Recommendations** | Generates strategic alternatives based on what changed in the market |
+| **Failure Intelligence** | Matches your idea against stored startups by keyword overlap. The stored facts are mostly unsourced (see `docs/DATA_SOURCES.md`) |
+| **Risk Scoring** | Heuristic keyword scores for timing, competition, operations and unit economics. Not validated |
+| **Pattern Recognition** | Lists recorded failure reasons of the stored startups |
+| **Market Timing Analysis** | Static trend table. Not live market data |
+| **Pivot Recommendations** | Templated suggestions chosen by keyword rules |
 | **Analysis History** | Persists all submitted analyses for later review and comparison |
+
+---
+
+## Startup Intelligence Engine (Feature 01)
+
+Dashboard page `/dashboard/intelligence` and the API under `/api/startups/**` and `/api/intelligence/**`: filtered full text search, similar startups for an idea (weighted, explainable, lexical by default), competitor classification with reasons, business model and outcome views, evidence and source display, side by side comparison with CSV export, saved comparisons and search history.
+
+**Status: implemented but not compiled or run.** The sandbox that wrote it had no npm registry, Postgres or browser. Only `npm test` ran. The pure engine and services are unit tested. The Prisma adapters, route handlers, React page and the SQL migration were never type checked, built, applied or exercised. Expect to fix compile errors on first `npm run build`. PDF export is not implemented. The 10 seed startups are unsourced and marked `UNVERIFIED`. Similarity does not predict failure.
+
+Docs: [audit](docs/STARTUP_INTELLIGENCE_AUDIT.md), [architecture](docs/STARTUP_INTELLIGENCE_ARCHITECTURE.md), [matching methodology](docs/STARTUP_MATCHING_METHODOLOGY.md), [data sources](docs/DATA_SOURCES.md), [API](docs/STARTUP_INTELLIGENCE_API.md), [testing](docs/STARTUP_INTELLIGENCE_TESTING.md).
 
 ---
 
@@ -59,21 +69,22 @@ Startup Graveyard is a full-stack analytical platform that evaluates new startup
 └─────────────────────────────────────────┘
 ```
 
-The analytics engine at the core extracts keyphrase patterns from submitted ideas, queries historical analogues, computes risk percentages using heuristic scoring, and drafts pivot configurations — all server-side before returning a structured report to the client.
+The analytics engine at the core extracts keyword patterns from submitted ideas, queries stored startups, computes risk percentages with heuristic scoring and picks templated pivot suggestions, all server side. No AI model is called.
 
 ---
 
 ## Database Schema
 
-Five core models power the platform:
+Core models:
 
-- **`Startup`** — company name, category, funding raised, current status
-- **`FailureReason`** — specific causes linked to each startup (one-to-many)
-- **`LessonLearned`** — actionable takeaways extracted per failure
-- **`MarketTrend`** — industry growth rates used for timing analysis
-- **`StartupAnalysis`** — persisted records of user-submitted idea analyses
+- **`Startup`**: company name, category, funding raised, legacy status, plus typed outcome and verification fields
+- **`FailureReason`**: causes linked to each startup (one-to-many)
+- **`LessonLearned`**: takeaways per startup
+- **`MarketTrend`**: industry growth rates used for timing analysis
+- **`StartupAnalysis`**: persisted records of user-submitted idea analyses
+- Startup Intelligence Engine tables: `startupAliases`, `startupFounders`, `startupSources`, `startupEvents`, `startupEmbeddings`, `startupComparisons`, `searchHistory`
 
-Cascade deletes are configured throughout — removing a startup cleans up all associated failure reasons and lessons automatically.
+Cascade deletes are configured throughout: removing a startup cleans up all associated failure reasons and lessons automatically.
 
 ---
 
@@ -123,7 +134,6 @@ startup-graveyard/
 5. Failure patterns are surfaced from matching companies
 6. A pivot recommendation is generated based on current market conditions
 7. The full analysis is returned to the client and persisted in `StartupAnalysis`
-8. Recharts renders the risk distribution and failure reason charts
 
 ---
 
@@ -140,4 +150,4 @@ When adding new startup failure data to the seed file, please include: company n
 
 ## License
 
-MIT — see [LICENSE](LICENSE) for details.
+MIT, see [LICENSE](LICENSE) for details.
