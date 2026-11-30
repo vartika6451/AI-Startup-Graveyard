@@ -32,6 +32,7 @@ export interface StartupRow {
 }
 
 export function toStartupRecord(row: StartupRow): StartupRecord {
+  const sourceCount = row._count?.sources ?? row.sources?.length ?? 0;
   const stored = isOneOf(OUTCOMES, row.outcome) ? row.outcome : "UNKNOWN";
   return {
     id: row.id,
@@ -50,11 +51,12 @@ export function toStartupRecord(row: StartupRow): StartupRecord {
     closedYear: row.closedYear,
     website: row.website,
     // UNKNOWN falls back to the strict legacy mapping (a bare "Failed" stays UNKNOWN).
-    outcome: stored !== "UNKNOWN" ? stored : mapOutcome(row.status),
+    // A stored SHUT_DOWN without any attached source is not trusted (no claim without a source).
+    outcome: stored === "SHUT_DOWN" && sourceCount === 0 ? "UNKNOWN" : stored !== "UNKNOWN" ? stored : mapOutcome(row.status),
     verificationStatus: isOneOf(VERIFICATION_STATUSES, row.verificationStatus) ? row.verificationStatus : "UNVERIFIED",
     technologies: row.technologies ?? [],
     aliases: (row.aliases ?? []).map((a) => a.alias),
-    sourceCount: row._count?.sources ?? row.sources?.length ?? 0,
+    sourceCount,
     sources: row.sources ?? [],
     status: row.status,
   };

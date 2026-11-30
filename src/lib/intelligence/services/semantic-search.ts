@@ -28,6 +28,8 @@ export interface SemanticSearchResult {
   queryVector: number[] | null;
   used: boolean;
   reason: string;
+  /** Vectors loaded by this search, reusable by vectorsFor so one request reads the store once. */
+  stored?: StoredVector[];
 }
 
 /** Text embedded for a stored startup. Must stay stable, because its hash detects stale vectors. */
@@ -68,14 +70,14 @@ export class SemanticSearchService {
       .filter((h) => h.similarity >= min)
       .sort((a, b) => b.similarity - a.similarity || a.startupId.localeCompare(b.startupId))
       .slice(0, Math.max(1, Math.min(opts.topK ?? 20, 100)));
-    return { hits, queryVector: vector, used: true, reason: hits.length > 0 ? "ok" : "no stored vectors matched" };
+    return { hits, stored, queryVector: vector, used: true, reason: hits.length > 0 ? "ok" : "no stored vectors matched" };
   }
 
   /** Vectors for records whose stored content hash still matches current text. Stale or missing ones are omitted. */
-  async vectorsFor(records: readonly StartupRecord[]): Promise<Map<string, number[]>> {
+  async vectorsFor(records: readonly StartupRecord[], preloaded?: StoredVector[]): Promise<Map<string, number[]>> {
     const out = new Map<string, number[]>();
     if (!this.store || this.provider.dimensions === 0) return out;
-    const stored = await this.store.listVectors(this.provider);
+    const stored = preloaded ?? (await this.store.listVectors(this.provider));
     const byId = new Map(stored.map((s) => [s.startupId, s]));
     for (const r of records) {
       const s = byId.get(r.id);

@@ -64,7 +64,7 @@ Rules (`competitors.ts`, threshold 0.25 on token Jaccard of problem, solution an
 
 ## Outcome
 
-A startup is labelled `SHUT_DOWN` only with an event or source that says so. Acquired is not failed. An inactive website alone is `UNKNOWN`. A product shutdown does not change the company outcome. The legacy `status` text is mapped strictly at runtime (a bare "Failed" stays `UNKNOWN`). The SQL backfill in the migration maps "Failed" to `SHUT_DOWN` for compatibility, so rows that were backfilled already carry `SHUT_DOWN` without an event. Their `verificationStatus` stays `UNVERIFIED`.
+A startup is labelled `SHUT_DOWN` only with an event or source that says so. Acquired is not failed. An inactive website alone is `UNKNOWN`. A product shutdown does not change the company outcome. The legacy `status` text is mapped strictly at runtime (a bare "Failed" stays `UNKNOWN`). The SQL backfill maps only Acquired and Active. "Failed" and "Successful" are left `UNKNOWN` in SQL. The row mapper also treats a stored `SHUT_DOWN` with no attached source as `UNKNOWN`, so an unsourced shutdown is never shown. "Successful" resolves to `ACTIVE` at runtime through the legacy mapping.
 
 ## Version policy
 

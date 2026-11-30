@@ -13,6 +13,7 @@ export const prismaEmbeddingStore: EmbeddingStore = {
     const rows = await prisma.startupEmbedding.findMany({
       where: { provider: provider.id, model: provider.model, version: provider.version, startup: { deletedAt: null } },
       select: { startupId: true, vector: true, contentHash: true },
+      orderBy: { startupId: "asc" },
       take: MAX_STORED_VECTORS,
     });
     return rows.map((r: { startupId: string; vector: number[]; contentHash: string }) => ({

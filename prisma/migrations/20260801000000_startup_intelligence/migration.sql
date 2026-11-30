@@ -22,12 +22,12 @@ ALTER TABLE "startups" ADD COLUMN IF NOT EXISTS "tags" TEXT[] NOT NULL DEFAULT A
 ALTER TABLE "startups" ADD COLUMN IF NOT EXISTS "technologies" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
 
 -- Backfill outcome from the legacy free-text status. Only rows still at the default
--- UNKNOWN are touched, so manual edits are never overwritten. Unmapped statuses stay UNKNOWN.
+-- UNKNOWN are touched, so manual edits are never overwritten. Unmapped statuses stay UNKNOWN. 'failed' and
+-- 'successful' are deliberately not mapped: a shutdown needs a source, and a success is not
+-- necessarily an active company.
 UPDATE "startups" SET "outcome" = CASE lower(trim("status"))
-    WHEN 'failed' THEN 'SHUT_DOWN'::"StartupOutcome"
     WHEN 'acquired' THEN 'ACQUIRED'::"StartupOutcome"
     WHEN 'active' THEN 'ACTIVE'::"StartupOutcome"
-    WHEN 'successful' THEN 'ACTIVE'::"StartupOutcome"
     ELSE 'UNKNOWN'::"StartupOutcome"
   END
 WHERE "outcome" = 'UNKNOWN';
@@ -127,6 +127,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS "startupAliases_startupId_alias_key" ON "start
 CREATE INDEX IF NOT EXISTS "startupAliases_alias_idx" ON "startupAliases"("alias");
 CREATE UNIQUE INDEX IF NOT EXISTS "startupFounders_startupId_name_key" ON "startupFounders"("startupId", "name");
 CREATE UNIQUE INDEX IF NOT EXISTS "startupSources_startupId_url_claimKey_key" ON "startupSources"("startupId", "url", "claimKey");
+-- Postgres treats NULLs as distinct, so sources without a claimKey need their own unique index.
+CREATE UNIQUE INDEX IF NOT EXISTS "startupSources_startupId_url_nullclaim_key" ON "startupSources"("startupId", "url") WHERE "claimKey" IS NULL;
 CREATE INDEX IF NOT EXISTS "startupSources_startupId_idx" ON "startupSources"("startupId");
 CREATE INDEX IF NOT EXISTS "startupSources_claimKey_idx" ON "startupSources"("claimKey");
 CREATE INDEX IF NOT EXISTS "startupEvents_startupId_date_idx" ON "startupEvents"("startupId", "date");

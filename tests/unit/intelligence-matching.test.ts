@@ -230,3 +230,13 @@ test("request input cannot alter weights or output shape (prompt injection strin
   const t = await svc.match({ name: "x", description: "invoicing tool for freelancers" });
   for (const r of t.results) assert.deepEqual(r.weights, { ...DEFAULT_WEIGHTS });
 });
+
+test("one match reads the embedding store once", async () => {
+  const provider = new LocalHashingProvider(64);
+  const cat = catalog();
+  let reads = 0;
+  const store = { async listVectors() { reads++; return []; } };
+  const svc = new StartupMatchingService({ catalog: cat, semantic: new SemanticSearchService(provider, store), extractor });
+  await svc.match({ name: "x", description: "invoicing software for freelancers" });
+  assert.ok(reads <= 1);
+});

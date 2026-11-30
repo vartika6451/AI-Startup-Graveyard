@@ -22,7 +22,7 @@ export const POST = withApi(async (request) => {
 
   let saved: { id: string; title: string | null; createdAt: Date } | null = null;
   if (save) {
-    const row = await mapped(service.save(user.id, ids, title));
+    const row = await mapped(service.saveResult(user.id, comparison, title));
     saved = { id: row.id, title: row.title, createdAt: row.createdAt };
     await writeAudit({
       userId: user.id,

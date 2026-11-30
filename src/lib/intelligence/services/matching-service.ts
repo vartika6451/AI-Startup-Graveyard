@@ -101,7 +101,7 @@ export class StartupMatchingService {
     for (const r of [...keywordRows, ...semanticRows]) if (!byId.has(r.id)) byId.set(r.id, r);
     const filtered = applyFilters([...byId.values()], request.filters ?? {});
 
-    const vectors = sem.queryVector ? await this.deps.semantic.vectorsFor(filtered) : new Map<string, number[]>();
+    const vectors = sem.queryVector ? await this.deps.semantic.vectorsFor(filtered, sem.stored) : new Map<string, number[]>();
     if (sem.queryVector) query.embedding = sem.queryVector;
     const profiles = filtered.map((r) => toProfile(r, vectors.get(r.id) ?? null));
     const results = rankCandidates(query, profiles, { weights: this.weights, limit: opts.limit ?? 10 });

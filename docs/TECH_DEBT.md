@@ -102,5 +102,5 @@ Consequence: every finding below comes from static reading of the code. Nothing 
 - Services re-read the startup row per call (extra queries on the details route).
 - `dashboard/database/DatabaseClient.tsx` still filters client side over all rows and was not moved to the paginated API.
 - Matching weights are unvalidated judgment values.
-- The `searchVector` column is not modelled in `schema.prisma` and may show as drift in `prisma migrate dev`.
+- The `searchVector` column is modelled as `Unsupported("tsvector")?` with a Gin index. Confirm with `prisma migrate diff` that no drift is reported (not run).
 - **Fixed:** no

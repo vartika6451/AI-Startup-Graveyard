@@ -195,6 +195,8 @@ test("row mapper: unknown enum strings become null, UNKNOWN outcome falls back s
   assert.equal(a.sourceCount, 2);
   assert.equal(toStartupRecord({ ...base, status: "Acquired" }).outcome, "ACQUIRED");
   assert.equal(toStartupRecord({ ...base, outcome: "SHUT_DOWN" }).outcome, "SHUT_DOWN");
+  // A stored SHUT_DOWN (for example from an old backfill) without any source is not trusted.
+  assert.equal(toStartupRecord({ ...base, outcome: "SHUT_DOWN", _count: { sources: 0 } }).outcome, "UNKNOWN");
 });
 
 class CountingProvider implements EmbeddingProvider {

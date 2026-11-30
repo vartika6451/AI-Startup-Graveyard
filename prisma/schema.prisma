@@ -36,8 +36,9 @@ model Startup {
   verificationStatus VerificationStatus @default(UNVERIFIED)
   tags               String[]           @default([])
   technologies       String[]           @default([])
-  // A generated "searchVector" tsvector column and its GIN index are created in raw SQL
-  // only (the migration). They are intentionally not modelled here.
+  // Generated tsvector column (see the migration for its definition). Modelled as Unsupported
+  // so `prisma migrate dev` does not propose dropping it. Never written by Prisma.
+  searchVector       Unsupported("tsvector")?
 
   aliases     StartupAlias[]
   founders    StartupFounder[]
@@ -46,6 +47,7 @@ model Startup {
   embeddings  StartupEmbedding[]
 
   @@index([industry])
+  @@index([searchVector], type: Gin, map: "startups_searchVector_idx")
   @@index([status])
   @@index([foundedYear])
   @@index([closedYear])

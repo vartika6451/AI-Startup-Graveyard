@@ -12,8 +12,10 @@ registry in the authoring sandbox). Apply to a copy first and take a backup
   technologies). Existing columns are unchanged and `status` is kept.
 - Creates tables: `startupAliases`, `startupFounders`, `startupSources`, `startupEvents`,
   `startupEmbeddings`, `startupComparisons`, `searchHistory`, plus six enums.
-- Adds a generated `startups."searchVector"` tsvector column with a GIN index. It exists
-  only in SQL and is not in `schema.prisma`; `prisma migrate dev` may report it as drift.
+- Adds a generated `startups."searchVector"` tsvector column with a GIN index. It is modelled in
+  `schema.prisma` as `Unsupported("tsvector")?` with a Gin index so `prisma migrate dev` should not
+  drop it. Verify with `prisma migrate diff` before merge (not run here).
+- Adds a partial unique index on `startupSources(startupId, url) WHERE claimKey IS NULL`.
 - No DROP, TRUNCATE or DELETE (enforced by `tests/unit/intel-migration.test.ts`).
 
 ## status to outcome mapping
@@ -22,13 +24,11 @@ The backfill only updates rows whose `outcome` is still `UNKNOWN`:
 
 | status (case-insensitive) | outcome |
 | --- | --- |
-| Failed | SHUT_DOWN |
 | Acquired | ACQUIRED |
 | Active | ACTIVE |
-| Successful | ACTIVE |
-| anything else | UNKNOWN |
+| anything else (including Failed and Successful) | UNKNOWN |
 
-`Failed` is mapped to `SHUT_DOWN` at company level only. Product-level outcomes belong in
+`Failed` is deliberately not mapped, because a shutdown needs a source. Product-level outcomes belong in
 `startupEvents` with `outcomeScope = PRODUCT`. All rows remain `verificationStatus =
 UNVERIFIED` until a source is attached; the migration verifies nothing.
 

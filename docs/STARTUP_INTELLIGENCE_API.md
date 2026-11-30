@@ -33,7 +33,7 @@
 ### GET /api/startups
 
 Query: `search` (max 100), `status` (max 50), `industry` (max 100), `sort` (`funding_desc` default, `funding_asc`, `name_asc`, `name_desc`, `founded_desc`, `founded_asc`), `page` (1 to 1000, default 1), `pageSize` (1 to 50, default 20).
-Response 200: `{ data: Startup[], page, pageSize, total, totalPages }`. Each item has the previous fields plus `failureReasons` and `lessonsLearned`. This is a breaking change from the earlier bare array. Nothing in the repository called this route (the database page queries Prisma directly), so `DatabaseClient.tsx` was not changed.
+Response 200: `{ data: Startup[], page, pageSize, total, totalPages }`. Each item has the previous fields plus `failureReasons` and `lessonsLearned`. This is a breaking change from the earlier bare array. Changelog: external callers of this route must read `data` instead of the top-level array. Nothing in the repository called this route (the database page queries Prisma directly), so `DatabaseClient.tsx` was not changed.
 
 ### GET /api/startups/search
 

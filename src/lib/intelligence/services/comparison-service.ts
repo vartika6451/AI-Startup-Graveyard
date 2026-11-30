@@ -112,7 +112,11 @@ export class ComparisonService {
   }
 
   async save(userId: string, ids: string[], title?: string | null): Promise<SavedComparison> {
-    const result = await this.compare(ids);
+    return this.saveResult(userId, await this.compare(ids), title);
+  }
+
+  /** Saves an already computed comparison, avoiding a second catalog read. */
+  async saveResult(userId: string, result: ComparisonResult, title?: string | null): Promise<SavedComparison> {
     if (result.missingStartupIds.length > 0) throw new ServiceError("NOT_FOUND", "startups not found");
     return this.repo.create(userId, { startupIds: result.startups.map((s) => s.id), title: title ?? null });
   }

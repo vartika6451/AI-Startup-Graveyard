@@ -24,3 +24,18 @@ test("every new intelligence model has a CREATE TABLE in the migration", () => {
 test("outcome backfill only touches rows still at UNKNOWN", () => {
   assert.match(code, /UPDATE "startups" SET "outcome"[\s\S]*WHERE "outcome" = 'UNKNOWN'/);
 });
+
+test("backfill does not map failed or successful, so a shutdown always needs a source", () => {
+  const block = /UPDATE "startups" SET "outcome"[\s\S]*?WHERE "outcome" = 'UNKNOWN'/.exec(code);
+  assert.ok(block);
+  assert.doesNotMatch(block[0], /'failed'|SHUT_DOWN|'successful'/);
+});
+
+test("null claimKey sources are de-duplicated by a partial unique index", () => {
+  assert.match(code, /CREATE UNIQUE INDEX IF NOT EXISTS "startupSources_startupId_url_nullclaim_key"[^;]*WHERE "claimKey" IS NULL/);
+});
+
+test("searchVector is modelled in schema.prisma so migrate dev does not drop it", () => {
+  assert.match(schema, /searchVector\s+Unsupported\("tsvector"\)\?/);
+  assert.match(schema, /@@index\(\[searchVector\], type: Gin/);
+});
