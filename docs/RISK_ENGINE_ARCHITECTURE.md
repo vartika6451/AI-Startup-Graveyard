@@ -1,0 +1,129 @@
+# Predictive Risk Engine: Architecture (Stage 1)
+
+Status: design. Nothing in this document has been compiled or run against a database. The sandbox that produced it has no `node_modules`, no registry access, no Postgres and no `tsc`, `eslint`, `next build` or `prisma generate`. Only `npm test` (node:test) runs there. Baseline at the start of this stage: 165 tests, 161 pass, 0 fail, 4 skipped (the skipped tests are DB integration tests that need `TEST_DATABASE_URL`).
+
+## 1. Discovered architecture (Feature 01)
+
+The risk engine builds on the Startup Intelligence Engine. The relevant conventions, read from the code:
+
+- **Pure core, injected repos.** Code under `src/lib/intelligence/**` uses relative imports with `.ts` extensions, no `@/` alias and no Prisma import, so it runs under node:test. Services take repository interfaces (`CatalogRepo`, `EventRepo`, `SourceRepo`) in their constructors.
+- **Prisma adapters.** `src/lib/intelligence-server/*-repo.ts` implement those interfaces. `src/lib/intelligence-server/index.ts` is the composition root (extensionless imports, uncompiled in the sandbox). Routes import only from it.
+- **Services.**
+  - `StartupMatchingService.match(request, { limit, signal })` returns `{ algorithmVersion, results, candidatesConsidered, semantic, weights, disclaimer }`. Weights come from server env only and are validated by `resolveWeights`. The idea extractor is injected (production: `getIdeaBreakdown`).
+  - `CompetitorService.forStartup(id, { limit, referenceYear })` returns `CompetitorEntry[] | null`. Competitors are labelled INFERRED.
+  - `OutcomeService.forStartup(id)` returns `{ classification, timeline } | null`.
+  - `EvidenceService.forStartup(id)` returns sources, duplicate groups, claim groups, a completeness score and a note when no source exists. `addSource` validates input and never fetches the URL.
+  - `ServiceError` with codes `NOT_FOUND` and `INVALID`, mapped by `mapped()` in `src/lib/intelligence/http.ts` (NOT_FOUND becomes 404 for missing and not-owned alike).
+- **Routes.** `withApi` / `withApiParams` from `src/lib/api/handler.ts`, then `assertSameOrigin` on state changing requests, `requireUser`, `requirePermission(user, "<perm>")`, `enforceRateLimit(key, RULES.<rule>)`, a schema parse of the body from `src/lib/validation/intelligence-schemas.ts` (in-repo validator, no Zod), and `privateJson` (`Cache-Control: private, no-store`). `tests/security/static-checks.test.ts` requires every route to use `withApi`, no `as any` and no `error.message` in responses.
+- **AI usage.** The `AIUsage` model exists and is not yet written by matching. Embedding calls go through `GuardedProvider` and `ConcurrencyGate` (`src/lib/intelligence/guarded-provider.ts`). The risk explanation provider reuses this pattern.
+- **Test helpers.** `tests/unit/intelligence-helpers.ts` provides `MemCatalog`, `rec()` and fixed user ids `U1` to `U4`. Risk tests reuse them and add in-memory repos for the new models.
+
+## 2. Proposed data model
+
+All tables are additive (new migration, no change to existing tables). Every user-owned row carries `userId` and every read filters by it.
+
+| Model | Purpose | Key fields |
+| --- | --- | --- |
+| `RiskAssessment` | One scored run for one idea. | `id`, `userId`, `ideaName`, `ideaText` (bounded), `inputHash`, `algorithmVersion`, `configVersion`, `overallScore` (0-100), `band`, `confidence` (0-1), `completeness` (0-1), `createdAt` |
+| `RiskDimensionScore` | Score per dimension. | `assessmentId`, `dimension`, `score`, `weight`, `confidence`, `known` (boolean), `basis` (`MEASURED` or `INFERRED` or `PRIOR`) |
+| `RiskSignal` | A concrete finding that moved a score. | `assessmentId`, `dimension`, `code`, `direction`, `magnitude`, `label`, `origin` (`MEASURED` or `AI_GENERATED`) |
+| `RiskEvidence` | Link from a signal to stored evidence. | `signalId`, `startupId` (nullable), `sourceId` (nullable), `note` |
+| `RiskRecommendation` | Mitigation advice. | `assessmentId`, `dimension`, `text`, `priority`, `origin` |
+| `RiskScenario` | A user "what if" with bounded input overrides. | `id`, `assessmentId`, `userId`, `name`, `overrides` (JSON, schema validated) |
+| `RiskScenarioResult` | Result of re-scoring a scenario. | `scenarioId`, `overallScore`, `band`, `delta`, `dimensionScores` (JSON) |
+| `RiskAssessmentHistory` | Append-only trail for trend views. | `userId`, `assessmentId`, `inputHash`, `overallScore`, `band`, `createdAt` |
+| `RiskScoringConfiguration` | Versioned weights and thresholds. | `version`, `weights` (JSON), `thresholds` (JSON), `active`, `createdAt` |
+
+Indexes: `(userId, createdAt desc)` on `RiskAssessment` and `RiskAssessmentHistory`, `(assessmentId)` on child tables, unique `(version)` on `RiskScoringConfiguration`. Child rows cascade on delete from `RiskAssessment`. Only one configuration may be active, enforced in the service layer. Configuration is written by server operators, not by request input.
+
+## 3. Scoring methodology v1
+
+The score is a **heuristic risk index** from 0 to 100, where higher means more risk. It is not a probability of failure and has not been validated against held out outcomes. Docs and UI must say so.
+
+### 3.1 Dimensions and weights
+
+| # | Dimension | Weight |
+| --- | --- | --- |
+| 1 | Market competition and saturation | 15 |
+| 2 | Similarity to failed startups | 15 |
+| 3 | Business model risk | 15 |
+| 4 | Funding and runway risk | 15 |
+| 5 | Evidence and data quality | 15 |
+| 6 | Market timing | 10 |
+| 7 | Regulatory and compliance exposure | 8 |
+| 8 | Execution and team risk | 7 |
+
+Weights sum to 100. They are server configuration (`RiskScoringConfiguration`), validated at load: every weight finite and non-negative, sum within a small tolerance of 100. Request bodies cannot set weights or thresholds.
+
+### 3.2 Overall score
+
+`overall = sum(weight_i * score_i) / sum(weight_i)` where each `score_i` is in 0 to 100. Results are clamped and rounded to one decimal.
+
+### 3.3 Bands (configurable heuristics)
+
+| Score | Band |
+| --- | --- |
+| 0-20 | Very low |
+| 21-40 | Low |
+| 41-60 | Moderate |
+| 61-80 | High |
+| 81-100 | Very high |
+
+Thresholds live in configuration. They are labels for readability, not statistical cut points.
+
+### 3.4 Missing data rule
+
+Unknown never lowers risk. When a dimension has no usable input:
+
+1. Its score is a **neutral-high prior** (default 60, configurable, never below 50), marked `known = false` and `basis = PRIOR`.
+2. It still counts at full weight in the overall score, so ignorance cannot make an idea look safer.
+3. It lowers `confidence` and `completeness`. `completeness` is the weight share of known dimensions. `confidence` is completeness scaled by the quality of the evidence behind the known dimensions.
+4. The report lists each unknown dimension and what input would resolve it.
+
+### 3.5 Measured versus AI-generated labelling
+
+Every signal, score and recommendation carries an `origin`:
+
+- `MEASURED`: computed deterministically from stored data or user input (counts, similarities, outcome classes, funding values).
+- `INFERRED`: derived by a heuristic (for example competitor overlap, as in Feature 01).
+- `AI_GENERATED`: text produced by an LLM. It is explanatory only. It cannot change any score, weight or band. When no LLM is configured, a deterministic template builds the explanation from engine output and stored evidence only, and is labelled as a template.
+
+The UI and PDF show the label next to each item.
+
+## 4. Feature 01 integration contract
+
+The risk engine consumes Feature 01 services through narrow interfaces so that tests can supply fakes.
+
+| Need | Source | Contract and caveats |
+| --- | --- | --- |
+| Similar startups | `StartupMatchingService.match` | Use `results` and `semantic.used`. Respect `disclaimer`. Scores are similarity, not risk. Zero candidates is "unknown", not "safe". |
+| Competitors | `CompetitorService.forStartup` | Entries are INFERRED. Null means the startup does not exist. |
+| Outcomes | `OutcomeService.forStartup` | `classification` and `timeline`. `UNKNOWN` outcome adds no evidence in either direction. |
+| Evidence quality | `EvidenceService.forStartup` | `completeness.score`, `missing`, `note`. A startup without sources has low evidence confidence. |
+| Business model | `BusinessModelService` and `classifyBusinessModel` | `UNKNOWN` type means the dimension is unknown. |
+
+Rules:
+
+- The engine never reads Prisma directly from pure code. It receives a `RiskInputs` object assembled by a thin orchestrator that calls the services above.
+- Failure of any single upstream call degrades that dimension to unknown and records a signal. It does not fail the assessment.
+- Matching and competitor calls are bounded (limit and candidate caps already exist). The orchestrator adds a per-assessment time and call budget.
+- Failed-startup evidence cites stored startup ids and source ids only. No company or fact is invented.
+
+## 5. Threat model sketch
+
+| Threat | Vector | Mitigation |
+| --- | --- | --- |
+| IDOR | Reading or scoring another user's assessment, scenario or history by id. | Every repo method takes `userId` and filters on it. Not-owned returns 404, the same as missing (`mapped()`). Tests with two users. |
+| SSRF | Evidence URLs or a configured LLM endpoint causing server-side fetches. | Evidence URLs are stored, never fetched (as in Feature 01 `addSource`). The optional LLM provider URL comes from server env only and is checked with `url-safety.ts`. No user-supplied URL is fetched. |
+| Prompt injection | Idea text or stored evidence text steering the LLM. | The LLM has no tools and no database access. It receives engine output as data in a delimited block. Its output is explanatory text only, validated for length and stripped of markup, and cannot alter scores. The template fallback has no model at all. |
+| Resource exhaustion | Large idea text, many scenarios, repeated runs, slow upstream calls. | Input length caps in the request schema, per-user rate limits (new `RULES` entries), a cap on stored scenarios per assessment, `ConcurrencyGate` around LLM calls, abort signals and a per-run budget. |
+| XSS in reports | Idea text or evidence text rendered in the dashboard. | React escaping only, no `dangerouslySetInnerHTML`. Charts are inline SVG built from numbers and fixed labels. |
+| PDF injection | User text breaking out of PDF string syntax. | The hand-built PDF writer escapes `\`, `(` and `)`, strips control characters, restricts to a safe character set and bounds line and page counts. |
+| Mass assignment | Client sets `userId`, weights, scores or `origin`. | Schemas allow listed fields only. Server derives everything else. |
+| CSRF | Cross-site POST with session cookies. | Same `assertSameOrigin` check and SameSite=Lax cookies as Feature 01. |
+| Misleading output | Score read as a prediction. | Disclaimer on every response and report, band labels, visible confidence and completeness, `origin` labels. |
+
+## 6. Verification status
+
+- Baseline `npm test`: 165 tests, 161 pass, 0 fail, 4 skipped. Run in the sandbox for this stage.
+- Type check, lint, build, Prisma client generation, migration apply and any browser or database test: not run in the sandbox. CI runs them.
