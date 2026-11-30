@@ -47,9 +47,9 @@ export class MemAssessments implements RiskAssessmentRepo {
   async get(ownerId: string, id: string) {
     return this.rows.find((r) => r.id === id && r.ownerId === ownerId) ?? null;
   }
-  async list(ownerId: string, opts: { limit: number; ideaKey?: string }) {
+  async list(ownerId: string, opts: { limit: number; ideaKey?: string; startupId?: string }) {
     return this.rows
-      .filter((r) => r.ownerId === ownerId && (!opts.ideaKey || r.ideaKey === opts.ideaKey))
+      .filter((r) => r.ownerId === ownerId && (!opts.ideaKey || r.ideaKey === opts.ideaKey) && (!opts.startupId || r.startupId === opts.startupId))
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
       .slice(0, opts.limit);
   }

@@ -23,6 +23,8 @@ import type { RiskAssessmentResult } from "../types.ts";
 export interface StoredAssessment {
   id: string;
   ownerId: string;
+  /** Catalogue startup this assessment is linked to, null for an ad-hoc idea. Optional for older rows. */
+  startupId?: string | null;
   ideaName: string;
   ideaKey: string;
   inputHash: string;
@@ -53,7 +55,7 @@ export interface StoredScenario {
 export interface RiskAssessmentRepo {
   insert(ownerId: string, row: StoredAssessment): Promise<void>;
   get(ownerId: string, id: string): Promise<StoredAssessment | null>;
-  list(ownerId: string, opts: { limit: number; ideaKey?: string }): Promise<StoredAssessment[]>;
+  list(ownerId: string, opts: { limit: number; ideaKey?: string; startupId?: string }): Promise<StoredAssessment[]>;
 }
 
 export interface RiskSignalRepo {
@@ -107,7 +109,7 @@ export class RiskAssessmentService {
    * Validates, optionally enriches similarity from history (only when the caller gave none),
    * scores, stores a new assessment and creates new signals that are not already open.
    */
-  async assess(ownerId: string, raw: unknown, opts: { signal?: AbortSignal } = {}): Promise<{ assessment: StoredAssessment; signals: StoredSignal[]; roadmap: RoadmapItem[] }> {
+  async assess(ownerId: string, raw: unknown, opts: { signal?: AbortSignal; startupId?: string | null } = {}): Promise<{ assessment: StoredAssessment; signals: StoredSignal[]; roadmap: RoadmapItem[] }> {
     const v = validateRiskInput(raw);
     if (!v.ok) throw new ServiceError("INVALID", v.errors.join("; "));
     const input = v.input;
@@ -122,6 +124,7 @@ export class RiskAssessmentService {
     const row: StoredAssessment = {
       id: this.id(),
       ownerId,
+      startupId: opts.startupId ?? null,
       ideaName: input.ideaName,
       ideaKey: key,
       inputHash: hashInput(input),
@@ -152,9 +155,15 @@ export class RiskAssessmentService {
   }
 
   /** Newest first. Trend view for one idea when ideaKey is given. */
-  async list(ownerId: string, opts: { limit?: number; ideaKey?: string } = {}): Promise<StoredAssessment[]> {
+  async list(ownerId: string, opts: { limit?: number; ideaKey?: string; startupId?: string } = {}): Promise<StoredAssessment[]> {
     const limit = Math.min(100, Math.max(1, Math.trunc(opts.limit ?? 20)));
-    return this.d.assessments.list(ownerId, { limit, ideaKey: opts.ideaKey });
+    return this.d.assessments.list(ownerId, { limit, ideaKey: opts.ideaKey, startupId: opts.startupId });
+  }
+
+  /** Newest assessment of the caller linked to a startup, or null. */
+  async latestForStartup(ownerId: string, startupId: string): Promise<StoredAssessment | null> {
+    const rows = await this.d.assessments.list(ownerId, { limit: 1, startupId });
+    return rows.find((r) => r.startupId === startupId) ?? null;
   }
 
   async listSignals(ownerId: string, assessmentId: string): Promise<StoredSignal[]> {
