@@ -123,7 +123,7 @@ export async function analyzeIdea(name: string, description: string): Promise<St
   };
 }
 
-function getIdeaBreakdown(text: string): IdeaBreakdown {
+export function getIdeaBreakdown(text: string): IdeaBreakdown {
   if (
     text.includes("interview") ||
     text.includes("hiring") ||
