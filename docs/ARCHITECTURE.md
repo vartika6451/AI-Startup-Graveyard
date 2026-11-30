@@ -64,8 +64,12 @@ The "current state" sections above describe the code before FEAT-002. Now:
 | analysis:read:any | no | no | no | yes | yes |
 | audit:read | no | no | no | no | yes |
 | users:manage | no | no | no | no | yes |
+| intelligence:read | no | yes | yes | yes | yes |
+| intelligence:match | no | yes | yes | yes | yes |
+| intelligence:compare:own | no | yes | yes | yes | yes |
+| intelligence:history:own | no | yes | yes | yes | yes |
 
-The matrix is `PERMISSION_MATRIX` in `src/lib/auth/rbac.ts` and is tested. Premium currently has no extra permissions (no paid features exist). `analysis:read:any`, `audit:read` and `users:manage` are defined but no endpoint uses them yet; endpoints enforce ownership only.
+The matrix is `PERMISSION_MATRIX` in `src/lib/auth/rbac.ts` and is tested. Premium currently has no extra permissions (no paid features exist). `analysis:read:any`, `audit:read` and `users:manage` are defined but no endpoint uses them yet; endpoints enforce ownership only. The four `intelligence:*` permissions are enforced by the Startup Intelligence Engine routes (see STARTUP_INTELLIGENCE_API.md); the `:own` ones are always combined with a userId scoped query.
 
 ## ADRs
 

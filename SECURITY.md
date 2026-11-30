@@ -30,3 +30,11 @@ Only the `main` branch is supported.
 - No two-factor authentication, no account lockout beyond rate limits, no password breach check.
 - `npm audit`, `tsc`, lint and the production build were not run when this change was written (registry blocked). CI runs them.
 - The migration `20260701000000_security_foundation` was hand-written and not applied to a database when written. Back up before applying.
+
+## Startup Intelligence Engine
+
+- Intelligence routes add an `Origin` check on POST and DELETE (403 for a foreign host) on top of SameSite=Lax. There is still no CSRF token.
+- With `EMBEDDING_PROVIDER=openai` the text of a submitted idea is sent to the host in `EMBEDDING_BASE_URL`. That is off by default. The URL is server config only (https, no private hosts, optional `EMBEDDING_ALLOWED_HOSTS`). Hostname checks do not resolve DNS, so DNS rebinding is not covered. Calls are limited to 4 concurrent with a 10 s timeout and recorded in `AIUsage`. The key is never logged.
+- No LLM is called and no model has database access. Idea text is normalised and used only as in-memory tokens and as bound query parameters.
+- Source URLs are validated and never fetched. They render as links only when `https:`.
+- Intelligence code (adapters, routes, page) was written without a compiler, Postgres or a browser and has not been executed. See docs/STARTUP_INTELLIGENCE_TESTING.md.

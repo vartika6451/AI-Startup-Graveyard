@@ -34,3 +34,15 @@ Issue IDs (SEC-xxx, COD-xxx, DEBT-xxx) in the audit files map to sprints:
 - Sprint 2: DEBT-001 to DEBT-004, COD-007, COD-001
 - Sprint 3: COD-002, COD-003
 - Sprint 6: DEBT-005, DEBT-006
+
+## Startup Intelligence Engine (Feature 01)
+
+| Phase | Scope | State |
+|---|---|---|
+| 1 | Audit, additive schema and migration | Done, schema and SQL not validated or applied |
+| 2 | Validation extensions, normalisation, taxonomy, matching, competitors, outcome, evidence, embedding providers, services | Done, unit tested (node only, not type checked) |
+| 3 | Prisma adapters, API routes, rate limits, permissions | Written, uncompiled, not run |
+| 4 | Dashboard page (7 tabs) | Written, uncompiled, not run in a browser |
+| 5 | Tests and docs | Done for what can run. DB test written, not executed. Browser E2E not run |
+
+Next steps, in order: (1) run the full toolchain and fix compile errors (DEBT-007), (2) apply the migration to a scratch database and run the DB test, (3) add sourced data and a reviewed ingestion path (DEBT-008), (4) optional embedding backfill behind `EMBEDDING_PROVIDER` with `AIUsage` accounting, (5) PDF export if a dependency is approved, (6) decide on pgvector when row count justifies it.

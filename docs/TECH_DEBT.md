@@ -76,3 +76,31 @@ Consequence: every finding below comes from static reading of the code. Nothing 
 - **Recommended fix:** Split after tests exist.
 - **Fixed:** no
 - **How the fix will be tested:** Existing behavior tests pass after the split.
+
+## Startup Intelligence Engine (Feature 01)
+
+### DEBT-007: Intelligence code is uncompiled and unrun
+- **Location:** src/lib/intelligence-server/*, src/app/api/startups/**, src/app/api/intelligence/**, src/app/dashboard/intelligence/*, prisma/migrations/20260801000000_startup_intelligence
+- **Severity:** High
+- **Problem:** Written without `node_modules`, Postgres or a browser. Prisma accessor names (for example `aIUsage`), `select` shapes, `Prisma.join` use and React types were not checked by a compiler.
+- **Consequences:** The first `npm run build` may fail. The migration and full text search were never executed.
+- **Recommended fix:** In CI or a dev machine run `npx prisma validate && npx prisma generate && npx tsc --noEmit && npm run lint && npm run build`, apply the migration to a scratch database, run `TEST_DATABASE_URL=... npm test`, then walk the checklist in docs/STARTUP_INTELLIGENCE_TESTING.md.
+- **Fixed:** no
+
+### DEBT-008: No sourced data and no embedding backfill
+- **Severity:** Medium
+- **Problem:** Seed rows are unsourced. Nothing writes `startupSources`, `startupEvents` or `startupEmbeddings`. Matching is lexical in practice, `knownCompetitorIds` has no column, and solution text is unavailable.
+- **Recommended fix:** Reviewed ingestion with `validateSourceInput`, then an embedding backfill job guarded by `AIUsage` accounting.
+- **Fixed:** no
+
+### DEBT-009: Smaller known gaps
+- In memory rate limiter, per process (SECURITY.md).
+- `url-safety.ts` does not resolve DNS (no rebinding protection). Safe only because URLs are never fetched.
+- No PDF export. CSV only.
+- Candidate retrieval stems tokens before Postgres stems again, so some words miss.
+- `/api/startups` response changed from an array to `{ data, page, pageSize, total, totalPages }`.
+- Services re-read the startup row per call (extra queries on the details route).
+- `dashboard/database/DatabaseClient.tsx` still filters client side over all rows and was not moved to the paginated API.
+- Matching weights are unvalidated judgment values.
+- The `searchVector` column is modelled as `Unsupported("tsvector")?` with a Gin index. Confirm with `prisma migrate diff` that no drift is reported (not run).
+- **Fixed:** no

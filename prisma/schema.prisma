@@ -21,10 +21,38 @@ model Startup {
   failureReasons FailureReason[]
   lessonsLearned LessonLearned[]
 
+  // Startup Intelligence Engine (additive, all nullable or defaulted). See
+  // prisma/migrations/20260801000000_startup_intelligence/README.md.
+  // "status" above is kept for compatibility. "outcome" is the typed equivalent; the
+  // migration backfills it from status (Failed->SHUT_DOWN, Acquired->ACQUIRED,
+  // Active->ACTIVE, Successful->ACTIVE). Anything else stays UNKNOWN.
+  country            String?
+  productName        String?
+  targetAudience     String?
+  revenueModel       String?
+  businessModelType  String?
+  fundingStage       String?
+  outcome            StartupOutcome     @default(UNKNOWN)
+  verificationStatus VerificationStatus @default(UNVERIFIED)
+  tags               String[]           @default([])
+  technologies       String[]           @default([])
+  // Generated tsvector column (see the migration for its definition). Modelled as Unsupported
+  // so `prisma migrate dev` does not propose dropping it. Never written by Prisma.
+  searchVector       Unsupported("tsvector")?
+
+  aliases     StartupAlias[]
+  founders    StartupFounder[]
+  events      StartupEvent[]
+  sources     StartupSource[]
+  embeddings  StartupEmbedding[]
+
   @@index([industry])
+  @@index([searchVector], type: Gin, map: "startups_searchVector_idx")
   @@index([status])
   @@index([foundedYear])
   @@index([closedYear])
+  @@index([outcome])
+  @@index([verificationStatus])
   @@map("startups")
 }
 
@@ -91,6 +119,8 @@ model User {
   passwordResetTokens PasswordResetToken[]
   auditLogs          AuditLog[]
   aiUsages           AIUsage[]
+  startupComparisons StartupComparison[]
+  searchHistory      SearchHistory[]
 
   @@map("users")
 }
@@ -152,4 +182,162 @@ model AIUsage {
 
   @@index([userId, createdAt])
   @@map("aiUsage")
+}
+
+// ---------------------------------------------------------------------------
+// Startup Intelligence Engine (additive). Hand-written migration:
+// 20260801000000_startup_intelligence. Not validated with `prisma validate`.
+// ---------------------------------------------------------------------------
+
+enum StartupOutcome {
+  UNKNOWN
+  ACTIVE
+  ACQUIRED
+  SHUT_DOWN
+  PIVOTED
+  PUBLIC
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PARTIALLY_VERIFIED
+  VERIFIED
+  DISPUTED
+}
+
+enum SourceType {
+  NEWS
+  COMPANY_BLOG
+  FILING
+  POSTMORTEM
+  INTERVIEW
+  DATABASE
+  OTHER
+}
+
+enum StartupEventType {
+  FOUNDED
+  FUNDING
+  LAUNCH
+  PIVOT
+  ACQUISITION
+  LAYOFFS
+  SHUTDOWN
+  OTHER
+}
+
+enum DatePrecision {
+  DAY
+  MONTH
+  YEAR
+}
+
+enum OutcomeScope {
+  COMPANY
+  PRODUCT
+}
+
+model StartupAlias {
+  id        String  @id @default(uuid())
+  startupId String
+  startup   Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  alias     String
+
+  @@unique([startupId, alias])
+  @@index([alias])
+  @@map("startupAliases")
+}
+
+model StartupFounder {
+  id        String  @id @default(uuid())
+  startupId String
+  startup   Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  name      String
+  role      String?
+
+  @@unique([startupId, name])
+  @@map("startupFounders")
+}
+
+model StartupSource {
+  id                 String             @id @default(uuid())
+  startupId          String
+  startup            Startup            @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  url                String
+  publisher          String?
+  title              String?
+  publishedAt        DateTime?
+  retrievedAt        DateTime?
+  sourceType         SourceType         @default(OTHER)
+  excerpt            String?            @db.Text
+  verificationStatus VerificationStatus @default(UNVERIFIED)
+  confidence         Float?             // 0..1, nullable when not assessed
+  lastCheckedAt      DateTime?
+  // Identifies the claim this source supports (e.g. "outcome:SHUT_DOWN", "funding:total").
+  claimKey           String?
+  events             StartupEvent[]
+
+  @@unique([startupId, url, claimKey])
+  @@index([startupId])
+  @@index([claimKey])
+  @@map("startupSources")
+}
+
+model StartupEvent {
+  id            String           @id @default(uuid())
+  startupId     String
+  startup       Startup          @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  type          StartupEventType
+  date          DateTime?
+  datePrecision DatePrecision    @default(YEAR)
+  title         String?
+  description   String?          @db.Text
+  outcomeScope  OutcomeScope     @default(COMPANY)
+  sourceId      String?
+  source        StartupSource?   @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+
+  @@index([startupId, date])
+  @@index([sourceId])
+  @@map("startupEvents")
+}
+
+model StartupEmbedding {
+  id          String   @id @default(uuid())
+  startupId   String
+  startup     Startup  @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  provider    String
+  model       String
+  dimensions  Int
+  version     String
+  contentHash String
+  vector      Float[]
+  createdAt   DateTime @default(now())
+
+  @@unique([startupId, provider, model, version])
+  @@map("startupEmbeddings")
+}
+
+model StartupComparison {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startupIds String[]
+  title      String?
+  createdAt  DateTime  @default(now())
+  deletedAt  DateTime?
+
+  @@index([userId, createdAt])
+  @@map("startupComparisons")
+}
+
+model SearchHistory {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  query     String
+  filters   Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("searchHistory")
 }
