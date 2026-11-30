@@ -46,3 +46,16 @@ Issue IDs (SEC-xxx, COD-xxx, DEBT-xxx) in the audit files map to sprints:
 | 5 | Tests and docs | Done for what can run. DB test written, not executed. Browser E2E not run |
 
 Next steps, in order: (1) run the full toolchain and fix compile errors (DEBT-007), (2) apply the migration to a scratch database and run the DB test, (3) add sourced data and a reviewed ingestion path (DEBT-008), (4) optional embedding backfill behind `EMBEDDING_PROVIDER` with `AIUsage` accounting, (5) PDF export if a dependency is approved, (6) decide on pgvector when row count justifies it.
+
+## Predictive Risk Engine (Feature 02)
+
+| Phase | Scope | State |
+|---|---|---|
+| 1 | Architecture, data model, methodology | Done (RISK_ENGINE_ARCHITECTURE.md) |
+| 2 | Pure engine: eight dimensions, signals, history, scenarios, trend, assessment service | Done, unit tested (node only, not type checked) |
+| 3 | Explanation, PDF writer, request schemas | Done, unit tested |
+| 4 | Prisma models, additive migration, adapters, nine routes, permissions, rate limits | Written, uncompiled, migration not applied |
+| 5 | Dashboard at `/dashboard/risk`, six SVG charts, geometry helpers, static UI tests | Written, uncompiled, never rendered in a browser |
+| 6 | Docs and report | Done (RISK_ENGINE_REPORT.md) |
+
+Next steps, in order: (1) run the full toolchain and fix compile errors (extends DEBT-007), (2) apply `20260901000000_risk_engine` to a scratch database and run the DB tests, (3) browser walk through and accessibility audit of `/dashboard/risk`, (4) collect labelled, sourced outcomes before any calibration claim, (5) optional LLM provider with `AIUsage` accounting, (6) shared rate limiting.

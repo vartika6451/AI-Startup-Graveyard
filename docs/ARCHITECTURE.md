@@ -13,6 +13,7 @@ Next.js 15.2.8 (App Router, Turbopack in dev), React 19, TypeScript, Tailwind v4
 | `src/app/page.tsx`, `login/`, `signup/` | Landing and auth pages (client) |
 | `src/app/dashboard/layout.tsx` | Client layout with the only auth guard (effect redirect, lines 51-54) |
 | `src/app/dashboard/{page,database,patterns,saved,trends}/page.tsx` | Server components that call Prisma directly, then pass data to `*Client.tsx` components |
+| `src/app/dashboard/risk/*`, `src/components/risk/*` | Risk dashboard: server page checks the session, then `RiskClient.tsx` calls the `/api/risk-*` routes. Charts are inline SVG fed by `src/lib/risk/chart-geometry.ts`. Uncompiled, see RISK_ENGINE_REPORT.md |
 | `src/app/dashboard/analyze/page.tsx` | 882-line client page that posts to `/api/analyze` |
 | `src/app/api/auth/{login,signup,logout,me}` | Cookie session handlers |
 | `src/app/api/{analyze,analyses,analyses/[id],startups}` | Data handlers, no auth |
