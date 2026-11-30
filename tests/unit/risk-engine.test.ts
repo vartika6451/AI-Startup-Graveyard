@@ -7,19 +7,46 @@ import { buildRoadmap } from "../../src/lib/risk/recommendations.ts";
 import { calibrationStatus } from "../../src/lib/risk/calibration.ts";
 import { DIMENSIONS } from "../../src/lib/risk/types.ts";
 import { ServiceError } from "../../src/lib/intelligence/services/errors.ts";
-import { f, fullInput } from "./risk-helpers.ts";
+import { f, fullInput, noHistoryInput } from "./risk-helpers.ts";
 
 const byDim = (r: ReturnType<typeof scoreInput>, d: string) => r.dimensions.find((x) => x.dimension === d)!;
 
+test("DIMENSIONS are exactly the required eight, in order", () => {
+  assert.deepEqual([...DIMENSIONS], ["MARKET", "PRODUCT", "BUSINESS_MODEL", "COMPETITION", "FINANCIAL", "EXECUTION", "TECHNOLOGY", "REGULATORY"]);
+  for (const gone of ["SIMILARITY", "EVIDENCE", "TIMING", "FUNDING"]) assert.ok(!(DIMENSIONS as readonly string[]).includes(gone), gone);
+});
+
+test("default weights are 15/15/15/15/15/10/8/7 and sum to 100", () => {
+  assert.deepEqual(DEFAULT_RISK_CONFIG.weights, { MARKET: 15, PRODUCT: 15, BUSINESS_MODEL: 15, COMPETITION: 15, FINANCIAL: 15, EXECUTION: 10, TECHNOLOGY: 8, REGULATORY: 7 });
+  assert.equal(Object.values(DEFAULT_RISK_CONFIG.weights).reduce((a, b) => a + b, 0), 100);
+});
+
+test("every dimension result carries score, category, evidence, warnings, confidence, completeness, mitigation", () => {
+  const r = scoreInput(fullInput());
+  for (const d of r.dimensions) {
+    assert.equal(typeof d.score, "number", d.dimension);
+    assert.equal(d.category, bandFor(d.score!, DEFAULT_RISK_CONFIG.thresholds));
+    assert.ok(Array.isArray(d.evidence) && Array.isArray(d.warnings) && Array.isArray(d.mitigation));
+    assert.ok(d.confidence > 0 && d.confidence <= 1, d.dimension);
+    assert.ok(d.dataCompleteness > 0 && d.dataCompleteness <= 1, d.dimension);
+  }
+  const none = scoreInput({ ideaName: "x", ideaText: "y" });
+  for (const d of none.dimensions) {
+    assert.equal(d.category, null);
+    assert.equal(d.dataCompleteness, 0);
+    assert.ok(d.mitigation.length > 0);
+  }
+});
+
 test("per-dimension scores match hand computed values", () => {
   const r = scoreInput(fullInput());
-  const expected = { COMPETITION: 65, SIMILARITY: 64, BUSINESS_MODEL: 60, FUNDING: 65, EVIDENCE: 45, TIMING: 15, REGULATORY: 66, EXECUTION: 40 };
+  const expected = { MARKET: 14, PRODUCT: 51, BUSINESS_MODEL: 64, COMPETITION: 75, FINANCIAL: 75, EXECUTION: 50, TECHNOLOGY: 29, REGULATORY: 66 };
   for (const [d, s] of Object.entries(expected)) assert.equal(byDim(r, d).score, s, d);
 });
 
-test("overall equals sum(score*weight)/sum(weight), hand computed 54.4", () => {
+test("overall equals sum(score*weight)/sum(weight), hand computed 53.8", () => {
   const r = scoreInput(fullInput());
-  assert.equal(r.overallScore, 54.4);
+  assert.equal(r.overallScore, 53.8);
   assert.equal(r.band, "MODERATE");
   assert.equal(r.completeness, 1);
   assert.equal(r.algorithmVersion, "risk-v1");
@@ -29,28 +56,28 @@ test("overall equals sum(score*weight)/sum(weight), hand computed 54.4", () => {
 
 test("custom weights change the result", () => {
   const w = Object.fromEntries(DIMENSIONS.map((d) => [d, 0])) as Record<(typeof DIMENSIONS)[number], number>;
-  w.FUNDING = 50;
-  w.TIMING = 50;
+  w.FINANCIAL = 50;
+  w.MARKET = 50;
   const cfg = resolveConfig({ weights: w, version: "custom-1" });
   const r = scoreInput(fullInput(), cfg);
-  assert.equal(r.overallScore, 40); // (50*65 + 50*15) / 100
+  assert.equal(r.overallScore, 44.5); // (50*75 + 50*14) / 100
   assert.equal(r.configVersion, "custom-1");
 });
 
 test("weights validation: negative, NaN, wrong sum, unknown key, bad prior", () => {
   const base = DEFAULT_RISK_CONFIG;
   assert.deepEqual(validateConfig(base), []);
-  assert.ok(validateConfig({ ...base, weights: { ...base.weights, TIMING: -1 } }).length > 0);
-  assert.ok(validateConfig({ ...base, weights: { ...base.weights, TIMING: Number.NaN } }).length > 0);
-  assert.ok(validateConfig({ ...base, weights: { ...base.weights, TIMING: 11 } }).some((e) => e.includes("sum to 100")));
+  assert.ok(validateConfig({ ...base, weights: { ...base.weights, MARKET: -1 } }).length > 0);
+  assert.ok(validateConfig({ ...base, weights: { ...base.weights, MARKET: Number.NaN } }).length > 0);
+  assert.ok(validateConfig({ ...base, weights: { ...base.weights, MARKET: 16 } }).some((e) => e.includes("sum to 100")));
   assert.ok(validateConfig({ ...base, unknownPrior: 40 }).length > 0);
   assert.ok(validateConfig({ ...base, thresholds: { veryLowMax: 50, lowMax: 40, moderateMax: 60, highMax: 80 } }).length > 0);
-  assert.throws(() => resolveConfig({ weights: { ...base.weights, TIMING: 99 } }), (e: unknown) => e instanceof ServiceError && e.code === "INVALID");
+  assert.throws(() => resolveConfig({ weights: { ...base.weights, MARKET: 99 } }), (e: unknown) => e instanceof ServiceError && e.code === "INVALID");
 });
 
 test("band boundaries 0,20,21,40,41,60,61,80,81,100", () => {
   const t = DEFAULT_RISK_CONFIG.thresholds;
-  const expect: Array<[number, string]> = [[0, "VERY_LOW"], [20, "VERY_LOW"], [21, "LOW"], [40, "LOW"], [41, "MODERATE"], [60, "MODERATE"], [61, "HIGH"], [80, "HIGH"], [81, "VERY_HIGH"], [100, "VERY_HIGH"]];
+  const expect: Array<[number, string]> = [[0, "VERY_LOW"], [20, "VERY_LOW"], [21, "LOW"], [40, "LOW"], [41, "MODERATE"], [60, "MODERATE"], [61, "HIGH"], [80, "HIGH"], [81, "CRITICAL"], [100, "CRITICAL"]];
   for (const [s, b] of expect) assert.equal(bandFor(s, t), b, String(s));
 });
 
@@ -73,7 +100,7 @@ test("missing financial inputs: null score, insufficient data, lower confidence"
   const inp = fullInput();
   delete inp.financial;
   const r = scoreInput(inp);
-  const d = byDim(r, "FUNDING");
+  const d = byDim(r, "FINANCIAL");
   assert.equal(d.score, null);
   assert.equal(d.status, "INSUFFICIENT_DATA");
   assert.match(d.warnings[0], /Insufficient data/);
@@ -82,25 +109,25 @@ test("missing financial inputs: null score, insufficient data, lower confidence"
   // only one of the two required fields is also insufficient
   const half = fullInput();
   delete half.financial!.monthlyBurn;
-  assert.equal(byDim(scoreInput(half), "FUNDING").score, null);
+  assert.equal(byDim(scoreInput(half), "FINANCIAL").score, null);
 });
 
 test("missing data raises risk when the known value was low risk", () => {
-  const safe = fullInput();
+  const safe = noHistoryInput();
   safe.financial = { cashOnHand: f(600000), monthlyBurn: f(20000) }; // 30 months runway
   const withData = scoreInput(safe);
-  assert.equal(byDim(withData, "FUNDING").score, 10);
+  assert.equal(byDim(withData, "FINANCIAL").score, 10);
   delete safe.financial;
   const without = scoreInput(safe);
   assert.ok(without.overallScore > withData.overallScore);
-  assert.equal(byDim(without, "FUNDING").effectiveScore, 60);
+  assert.equal(byDim(without, "FINANCIAL").effectiveScore, 60);
 });
 
 test("runway rules", () => {
   const run = (cash: number, burn: number, rev = 0) => {
-    const i = fullInput();
+    const i = noHistoryInput();
     i.financial = { cashOnHand: f(cash), monthlyBurn: f(burn), monthlyRevenue: f(rev) };
-    return byDim(scoreInput(i), "FUNDING").score;
+    return byDim(scoreInput(i), "FINANCIAL").score;
   };
   assert.equal(run(20000, 10000), 95); // 2 months
   assert.equal(run(50000, 10000), 80); // 5 months
@@ -108,11 +135,72 @@ test("runway rules", () => {
   assert.equal(run(10000, 5000, 5000), 10); // revenue covers burn
 });
 
-test("unknown similarity (zero comparables) is not safe", () => {
+test("history is not a dimension: no comparables adds nothing, and history never makes an unknown dimension known", () => {
+  const base = scoreInput(noHistoryInput());
   const i = fullInput();
   i.similarity = { comparableCount: f(0, "HISTORICAL") };
-  const d = byDim(scoreInput(i), "SIMILARITY");
-  assert.equal(d.score, null);
+  const zero = scoreInput(i);
+  for (const d of DIMENSIONS) assert.equal(byDim(zero, d).score, byDim(base, d).score, d);
+  const j = fullInput();
+  delete j.market;
+  const m = byDim(scoreInput(j), "MARKET");
+  assert.equal(m.score, null);
+  assert.equal(m.effectiveScore, 60);
+  // history raises six dimensions by 10 * failed share (0.4) and leaves technology and regulatory alone
+  const withHist = scoreInput(fullInput());
+  for (const d of ["MARKET", "PRODUCT", "BUSINESS_MODEL", "COMPETITION", "FINANCIAL", "EXECUTION"]) assert.equal(byDim(withHist, d).score! - byDim(base, d).score!, 4, d);
+  for (const d of ["TECHNOLOGY", "REGULATORY"]) assert.equal(byDim(withHist, d).score, byDim(base, d).score, d);
+  assert.ok(byDim(withHist, "MARKET").indicators.some((x) => x.code === "HISTORICAL_PATTERN" && x.origin === "INFERRED"));
+});
+
+test("evidence quality is not a dimension: it changes confidence only", () => {
+  const strong = scoreInput(fullInput());
+  const i = fullInput();
+  i.evidence = { sourceCount: f(0, "MEASURED"), completeness: f(0, "MEASURED") };
+  const weak = scoreInput(i);
+  assert.equal(weak.overallScore, strong.overallScore);
+  assert.ok(weak.confidence < strong.confidence);
+  assert.equal(weak.evidenceQuality, 0);
+  assert.equal(strong.evidenceQuality, 0.65); // (4/5 + 0.5) / 2 = 0.65
+  const none = fullInput();
+  delete none.evidence;
+  assert.equal(scoreInput(none).evidenceQuality, null);
+  assert.equal(scoreInput(none).overallScore, strong.overallScore);
+});
+
+test("new dimensions: market, product and technology hand values", () => {
+  const r = scoreInput({
+    ideaName: "x",
+    ideaText: "y",
+    market: { stage: f("DECLINING"), marketGrowthPct: f(-5), validatedDemand: f(false) }, // 20 + 45 + 15 + 25 = 105 -> 100
+    product: { pmfEvidence: f("NONE"), differentiation: f(0), immatureTechDependence: f(true) }, // 20 + 25 + 20 + 10 = 75
+    technology: { maturity: f("EXPERIMENTAL"), aiModelDependency: f(1), ipConcern: f(true) }, // 20 + 30 + 12 + 10 = 72
+  });
+  assert.equal(byDim(r, "MARKET").score, 100);
+  assert.equal(byDim(r, "PRODUCT").score, 75);
+  assert.equal(byDim(r, "TECHNOLOGY").score, 72);
+  assert.equal(byDim(r, "MARKET").category, "CRITICAL");
+  assert.equal(byDim(r, "TECHNOLOGY").category, "HIGH");
+  assert.ok(byDim(r, "MARKET").warnings.some((w) => /shrinking/.test(w)));
+  // partial input lowers data completeness, never the score
+  assert.ok(byDim(r, "PRODUCT").dataCompleteness < 1);
+  assert.ok(byDim(r, "PRODUCT").missingInputs.includes("product.valueClarity"));
+});
+
+test("financial extras: only provided data counts, nothing is invented", () => {
+  const i = noHistoryInput();
+  i.financial = {
+    cashOnHand: f(120000), monthlyBurn: f(20000), // runway 6 months -> 65
+    monthlyRevenueGrowthPct: f(-2), // +15
+    debt: f(200000), // exceeds cash +15
+    topCustomerSharePct: f(60), // +15
+    cac: f(500), ltv: f(300), // +10
+  };
+  assert.equal(byDim(scoreInput(i), "FINANCIAL").score, 100); // 65+15+15+15+10 = 120 -> 100
+  const only = noHistoryInput();
+  only.financial = { debt: f(1), topCustomerSharePct: f(90), cac: f(5), ltv: f(1) };
+  const d = byDim(scoreInput(only), "FINANCIAL");
+  assert.equal(d.score, null, "no runway inputs means no financial score");
   assert.equal(d.effectiveScore, 60);
 });
 
@@ -141,8 +229,8 @@ test("invalid input is rejected", () => {
   assert.equal(bad((i) => { (i.financial as Record<string, unknown>).cashOnHand = { value: 5, source: "GUESS" }; }).ok, false);
   assert.equal(bad((i) => { (i.financial as Record<string, unknown>).cashOnHand = 5; }).ok, false);
   assert.equal(bad((i) => { (i.competition as Record<string, unknown>).incumbentDominance = { value: 1.5, source: "MEASURED" }; }).ok, false);
-  assert.equal(bad((i) => { (i.timing as Record<string, unknown>).stage = { value: "SOON", source: "MEASURED" }; }).ok, false);
-  assert.equal(bad((i) => { i.weights = { TIMING: 100 }; }).ok, false, "request cannot set weights");
+  assert.equal(bad((i) => { (i.market as Record<string, unknown>).stage = { value: "SOON", source: "MEASURED" }; }).ok, false);
+  assert.equal(bad((i) => { i.weights = { MARKET: 100 }; }).ok, false, "request cannot set weights");
   assert.equal(bad((i) => { (i.financial as Record<string, unknown>).extra = 1; }).ok, false);
   assert.equal(validateRiskInput(fullInput()).ok, true);
   assert.throws(() => assessRisk({ ideaName: "a" }), (e: unknown) => e instanceof ServiceError && e.code === "INVALID");

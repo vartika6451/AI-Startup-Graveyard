@@ -1,7 +1,6 @@
-import { fieldConfidence } from "../input.ts";
 import type { RiskInput } from "../input.ts";
 import type { DimensionResult } from "../types.ts";
-import { Acc, val } from "./shared.ts";
+import { Acc, addHistory, val } from "./shared.ts";
 
 /**
  * C. Business model. Required: at least one of ltvCacRatio, grossMarginPct, revenueModelClear,
@@ -11,29 +10,30 @@ import { Acc, val } from "./shared.ts";
 export function scoreBusinessModel(input: RiskInput, prior: number): DimensionResult {
   const a = new Acc("BUSINESS_MODEL");
   const b = input.businessModel;
-  const ltv = val(b?.ltvCacRatio);
-  const gm = val(b?.grossMarginPct);
-  const clear = val(b?.revenueModelClear);
-  const ret = val(b?.monthlyRetentionPct);
-  if (ltv === undefined && gm === undefined && clear === undefined && ret === undefined) {
+  if (val(b?.ltvCacRatio) === undefined && val(b?.grossMarginPct) === undefined && val(b?.revenueModelClear) === undefined && val(b?.monthlyRetentionPct) === undefined) {
     return a.insufficient(prior, ["businessModel.ltvCacRatio", "businessModel.grossMarginPct", "businessModel.revenueModelClear", "businessModel.monthlyRetentionPct"], "No business model data.");
   }
   a.add("BASE", "Baseline", 30);
+  const ltv = a.use("businessModel.ltvCacRatio", b?.ltvCacRatio);
   if (ltv !== undefined) {
     a.add("LTV_CAC", `LTV/CAC ${ltv}`, ltv < 1 ? 30 : ltv < 3 ? 15 : 0);
     if (ltv < 3) a.mitigate("Raise LTV or cut acquisition cost until LTV/CAC reaches 3 or more.", 1);
-  } else a.missing.push("businessModel.ltvCacRatio");
+  }
+  const gm = a.use("businessModel.grossMarginPct", b?.grossMarginPct);
   if (gm !== undefined) {
     a.add("GROSS_MARGIN", `Gross margin ${gm}%`, gm < 20 ? 20 : gm < 50 ? 10 : 0);
     if (gm < 50) a.mitigate("Review unit costs and pricing to lift gross margin.", 2);
-  } else a.missing.push("businessModel.grossMarginPct");
+  }
+  const clear = a.use("businessModel.revenueModelClear", b?.revenueModelClear);
   if (clear !== undefined) {
     a.add("REVENUE_MODEL", clear ? "Revenue model is defined" : "Revenue model is unclear", clear ? 0 : 15);
     if (!clear) a.mitigate("Define who pays, for what, and how much, and test it.", 1);
-  } else a.missing.push("businessModel.revenueModelClear");
+  }
+  const ret = a.use("businessModel.monthlyRetentionPct", b?.monthlyRetentionPct);
   if (ret !== undefined) {
     a.add("RETENTION", `Monthly retention ${ret}%`, ret < 80 ? 15 : ret < 90 ? 5 : 0);
     if (ret < 90) a.mitigate("Investigate churn drivers with exit interviews and cohort analysis.", 2);
-  } else a.missing.push("businessModel.monthlyRetentionPct");
-  return a.scored(fieldConfidence([b?.ltvCacRatio, b?.grossMarginPct, b?.revenueModelClear, b?.monthlyRetentionPct], 4));
+  }
+  addHistory(a, input);
+  return a.scored();
 }

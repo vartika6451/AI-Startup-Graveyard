@@ -1,4 +1,4 @@
-import { clamp, round } from "../input.ts";
+import { clamp, fieldConfidence, round } from "../input.ts";
 import type { Field } from "../input.ts";
 import type { DimensionResult, EvidenceRef, Indicator, Mitigation, Origin, RiskDimension } from "../types.ts";
 
@@ -10,6 +10,8 @@ export class Acc {
   warnings: string[] = [];
   mitigation: Mitigation[] = [];
   missing: string[] = [];
+  /** Inputs this dimension looked at, and how many it expected. Drives confidence and data completeness. */
+  private used: Array<Field<unknown> | undefined> = [];
 
   constructor(dimension: RiskDimension) {
     this.dimension = dimension;
@@ -17,6 +19,13 @@ export class Acc {
 
   add(code: string, label: string, points: number, origin: Origin = "MEASURED"): void {
     this.indicators.push({ code, label, points, origin });
+  }
+
+  /** Reads an optional input, records it as expected, and records it as missing when absent. */
+  use<T>(path: string, f: Field<T> | undefined): T | undefined {
+    this.used.push(f);
+    if (f === undefined) this.missing.push(path);
+    return f?.value;
   }
 
   mitigate(text: string, priority: 1 | 2 | 3 = 2): void {
@@ -27,15 +36,19 @@ export class Acc {
     return round(clamp(this.indicators.reduce((a, i) => a + i.points, 0)), 1);
   }
 
-  scored(confidence: number): DimensionResult {
+  scored(): DimensionResult {
     const score = this.total();
+    const expected = this.used.length;
+    const present = this.used.filter((f) => f !== undefined).length;
     return {
       dimension: this.dimension,
       score,
       status: "SCORED",
       effectiveScore: score,
       known: true,
-      confidence,
+      category: null,
+      confidence: fieldConfidence(this.used, expected),
+      dataCompleteness: expected > 0 ? round(present / expected, 3) : 0,
       indicators: this.indicators,
       evidence: this.evidence,
       warnings: this.warnings,
@@ -51,7 +64,9 @@ export class Acc {
       status: "INSUFFICIENT_DATA",
       effectiveScore: prior,
       known: false,
+      category: null,
       confidence: 0,
+      dataCompleteness: 0,
       indicators: [],
       evidence: [],
       warnings: [warning, ...this.warnings],
@@ -68,3 +83,22 @@ export function val<T>(f: Field<T> | undefined): T | undefined {
 }
 
 export type Scorer = (input: import("../input.ts").RiskInput, prior: number) => DimensionResult;
+
+/**
+ * Historical pattern indicator shared by the dimensions that history can inform (market, product,
+ * business model, competition, financial, execution). It is added only to a dimension that is
+ * already scored from its own inputs, so history never turns an unknown dimension into a known
+ * one. Points: 10 * failed share of comparables (5 * share with fewer than 3 comparables). This is
+ * similarity, not causation, and is labelled INFERRED.
+ */
+export function addHistory(a: Acc, input: import("../input.ts").RiskInput): void {
+  const s = input.similarity;
+  const n = val(s?.comparableCount);
+  if (n === undefined || n === 0) return;
+  const failed = Math.min(val(s?.failedCount) ?? 0, n);
+  const share = failed / n;
+  const top = val(s?.topFailedSimilarity);
+  const pts = (n < 3 ? 5 : 10) * share;
+  a.add("HISTORICAL_PATTERN", `${failed} of ${n} comparable startups shut down${top !== undefined ? `, closest failed similarity ${round(top, 2)}` : ""} (similarity, not causation)`, pts, "INFERRED");
+  if (n < 3) a.warnings.push("Fewer than 3 comparables. Share of failures is weak evidence.");
+}

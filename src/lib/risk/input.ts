@@ -14,21 +14,46 @@ export const STAGES = ["EMERGING", "GROWING", "MATURE", "DECLINING"] as const;
 export type MarketStage = (typeof STAGES)[number];
 export const DATA_SENSITIVITY = ["NONE", "PERSONAL", "SENSITIVE"] as const;
 export type DataSensitivity = (typeof DATA_SENSITIVITY)[number];
+export const PMF_LEVELS = ["NONE", "WEAK", "MODERATE", "STRONG"] as const;
+export type PmfEvidence = (typeof PMF_LEVELS)[number];
+export const TECH_MATURITY = ["EXPERIMENTAL", "EMERGING", "ESTABLISHED"] as const;
+export type TechMaturity = (typeof TECH_MATURITY)[number];
 
+/**
+ * Fields named "...Risk", "...Dependency", "...Exposure", "...Level", "...Pressure", "...Strength",
+ * "...Difficulty", "...Complexity" are 0 to 1 where higher is riskier. Fields named "...Clarity",
+ * "...Readiness", "...Defensibility", "...Differentiation" are 0 to 1 where higher is better.
+ * Absence always means unknown, never zero or safe.
+ */
 export interface RiskInput {
   ideaName: string;
   ideaText: string;
-  competition?: {
-    competitorCount?: Field<number>;
-    /** 0 to 1, share of the market held by incumbents. */
-    incumbentDominance?: Field<number>;
+  /** A. Market. Timing is an indicator here (stage, growth, window). */
+  market?: {
+    stage?: Field<MarketStage>;
+    /** Percent per year, can be negative. */
+    marketGrowthPct?: Field<number>;
+    marketSizeUsd?: Field<number>;
+    validatedDemand?: Field<boolean>;
+    /** 0 to 1, how crowded the market is. */
+    saturation?: Field<number>;
+    /** 0 to 1, regulatory or economic barriers to entering or serving the market. */
+    barriersLevel?: Field<number>;
+    changingNeeds?: Field<boolean>;
+    /** Months before the market window is expected to close. */
+    timingWindowMonths?: Field<number>;
   };
-  similarity?: {
-    comparableCount?: Field<number>;
-    failedCount?: Field<number>;
-    /** 0 to 1, highest similarity among failed comparables. */
-    topFailedSimilarity?: Field<number>;
+  /** B. Product. */
+  product?: {
+    problemGenuine?: Field<boolean>;
+    valueClarity?: Field<number>;
+    pmfEvidence?: Field<PmfEvidence>;
+    differentiation?: Field<number>;
+    /** 0 to 1, how likely customers are to switch to an alternative. */
+    switchingLikelihood?: Field<number>;
+    immatureTechDependence?: Field<boolean>;
   };
+  /** C. Business model. */
   businessModel?: {
     ltvCacRatio?: Field<number>;
     /** Percent, can be negative. */
@@ -39,31 +64,83 @@ export interface RiskInput {
     /** Monthly revenue per customer, used by price scenarios. */
     pricePerMonth?: Field<number>;
   };
+  /** D. Competition. */
+  competition?: {
+    competitorCount?: Field<number>;
+    /** 0 to 1, share of the market held by incumbents. */
+    incumbentDominance?: Field<number>;
+    directCompetitorCount?: Field<number>;
+    indirectCompetitorCount?: Field<number>;
+    substituteCount?: Field<number>;
+    leaderStrength?: Field<number>;
+    pricingPressure?: Field<number>;
+    /** Higher is better. */
+    defensibility?: Field<number>;
+    newEntrantsPerYear?: Field<number>;
+  };
+  /** E. Financial. Runway needs cashOnHand and monthlyBurn. */
   financial?: {
     cashOnHand?: Field<number>;
     monthlyBurn?: Field<number>;
     monthlyRevenue?: Field<number>;
+    monthlyRevenueGrowthPct?: Field<number>;
+    profitable?: Field<boolean>;
+    /** 0 to 1, share of operating funds that depends on outside funding. */
+    fundingDependency?: Field<number>;
+    debt?: Field<number>;
+    /** Percent 0 to 100 of revenue from the largest customer. */
+    topCustomerSharePct?: Field<number>;
+    cac?: Field<number>;
+    ltv?: Field<number>;
   };
-  evidence?: {
-    sourceCount?: Field<number>;
-    /** 0 to 1. */
-    completeness?: Field<number>;
+  /** F. Execution. Team capability as a whole, never a judgment about an individual. */
+  execution?: {
+    teamSize?: Field<number>;
+    teamExperienceYears?: Field<number>;
+    hasTechnicalLead?: Field<boolean>;
+    plannedLaunchMonths?: Field<number>;
+    hiringDifficulty?: Field<number>;
+    operationalComplexity?: Field<number>;
+    /** 0 to 1, how much the plan depends on one or two people. */
+    keyPersonDependency?: Field<number>;
+    /** Higher is better. */
+    scalingReadiness?: Field<number>;
+    bottleneckCount?: Field<number>;
   };
-  timing?: {
-    stage?: Field<MarketStage>;
-    marketGrowthPct?: Field<number>;
+  /** G. Technology. */
+  technology?: {
+    maturity?: Field<TechMaturity>;
+    /** Higher is better. */
+    infraScalability?: Field<number>;
+    vendorDependency?: Field<number>;
+    techDebtLevel?: Field<number>;
+    securityExposure?: Field<number>;
+    aiModelDependency?: Field<number>;
+    ipConcern?: Field<boolean>;
+    obsolescenceRisk?: Field<number>;
   };
+  /** H. Regulatory and external. */
   regulatory?: {
     regulatedSector?: Field<boolean>;
     licensesRequired?: Field<number>;
     dataSensitivity?: Field<DataSensitivity>;
     countriesPlanned?: Field<number>;
+    macroExposure?: Field<number>;
+    supplyChainExposure?: Field<number>;
+    politicalExposure?: Field<number>;
   };
-  execution?: {
-    teamSize?: Field<number>;
-    founderExperienceYears?: Field<number>;
-    hasTechnicalFounder?: Field<boolean>;
-    plannedLaunchMonths?: Field<number>;
+  /** Not a dimension. Historical comparables feed indicators in six dimensions and the history analysis. */
+  similarity?: {
+    comparableCount?: Field<number>;
+    failedCount?: Field<number>;
+    /** 0 to 1, highest similarity among failed comparables. */
+    topFailedSimilarity?: Field<number>;
+  };
+  /** Not a dimension. Evidence quality feeds overall confidence only. */
+  evidence?: {
+    sourceCount?: Field<number>;
+    /** 0 to 1. */
+    completeness?: Field<number>;
   };
 }
 
@@ -96,47 +173,98 @@ export type InputValidation = { ok: true; input: RiskInput } | { ok: false; erro
 
 type Rule = { kind: "num"; min: number; max: number } | { kind: "bool" } | { kind: "enum"; values: readonly string[] };
 
+const UNIT: Rule = { kind: "num", min: 0, max: 1 };
+const COUNT: Rule = { kind: "num", min: 0, max: INPUT_LIMITS.count };
+const MONEY: Rule = { kind: "num", min: 0, max: INPUT_LIMITS.money };
+const BOOL: Rule = { kind: "bool" };
+
 const SCHEMA: Record<string, Record<string, Rule>> = {
-  competition: {
-    competitorCount: { kind: "num", min: 0, max: INPUT_LIMITS.count },
-    incumbentDominance: { kind: "num", min: 0, max: 1 },
+  market: {
+    stage: { kind: "enum", values: STAGES },
+    marketGrowthPct: { kind: "num", min: -100, max: 10000 },
+    marketSizeUsd: MONEY,
+    validatedDemand: BOOL,
+    saturation: UNIT,
+    barriersLevel: UNIT,
+    changingNeeds: BOOL,
+    timingWindowMonths: { kind: "num", min: 0, max: 240 },
   },
-  similarity: {
-    comparableCount: { kind: "num", min: 0, max: INPUT_LIMITS.count },
-    failedCount: { kind: "num", min: 0, max: INPUT_LIMITS.count },
-    topFailedSimilarity: { kind: "num", min: 0, max: 1 },
+  product: {
+    problemGenuine: BOOL,
+    valueClarity: UNIT,
+    pmfEvidence: { kind: "enum", values: PMF_LEVELS },
+    differentiation: UNIT,
+    switchingLikelihood: UNIT,
+    immatureTechDependence: BOOL,
   },
   businessModel: {
     ltvCacRatio: { kind: "num", min: 0, max: 1000 },
     grossMarginPct: { kind: "num", min: -1000, max: 100 },
-    revenueModelClear: { kind: "bool" },
+    revenueModelClear: BOOL,
     monthlyRetentionPct: { kind: "num", min: 0, max: 100 },
-    pricePerMonth: { kind: "num", min: 0, max: INPUT_LIMITS.money },
+    pricePerMonth: MONEY,
+  },
+  competition: {
+    competitorCount: COUNT,
+    incumbentDominance: UNIT,
+    directCompetitorCount: COUNT,
+    indirectCompetitorCount: COUNT,
+    substituteCount: COUNT,
+    leaderStrength: UNIT,
+    pricingPressure: UNIT,
+    defensibility: UNIT,
+    newEntrantsPerYear: COUNT,
   },
   financial: {
-    cashOnHand: { kind: "num", min: 0, max: INPUT_LIMITS.money },
-    monthlyBurn: { kind: "num", min: 0, max: INPUT_LIMITS.money },
-    monthlyRevenue: { kind: "num", min: 0, max: INPUT_LIMITS.money },
+    cashOnHand: MONEY,
+    monthlyBurn: MONEY,
+    monthlyRevenue: MONEY,
+    monthlyRevenueGrowthPct: { kind: "num", min: -100, max: 10000 },
+    profitable: BOOL,
+    fundingDependency: UNIT,
+    debt: MONEY,
+    topCustomerSharePct: { kind: "num", min: 0, max: 100 },
+    cac: MONEY,
+    ltv: MONEY,
   },
-  evidence: {
-    sourceCount: { kind: "num", min: 0, max: INPUT_LIMITS.count },
-    completeness: { kind: "num", min: 0, max: 1 },
+  execution: {
+    teamSize: COUNT,
+    teamExperienceYears: { kind: "num", min: 0, max: 80 },
+    hasTechnicalLead: BOOL,
+    plannedLaunchMonths: { kind: "num", min: 0, max: 240 },
+    hiringDifficulty: UNIT,
+    operationalComplexity: UNIT,
+    keyPersonDependency: UNIT,
+    scalingReadiness: UNIT,
+    bottleneckCount: COUNT,
   },
-  timing: {
-    stage: { kind: "enum", values: STAGES },
-    marketGrowthPct: { kind: "num", min: -100, max: 10000 },
+  technology: {
+    maturity: { kind: "enum", values: TECH_MATURITY },
+    infraScalability: UNIT,
+    vendorDependency: UNIT,
+    techDebtLevel: UNIT,
+    securityExposure: UNIT,
+    aiModelDependency: UNIT,
+    ipConcern: BOOL,
+    obsolescenceRisk: UNIT,
   },
   regulatory: {
-    regulatedSector: { kind: "bool" },
+    regulatedSector: BOOL,
     licensesRequired: { kind: "num", min: 0, max: 1000 },
     dataSensitivity: { kind: "enum", values: DATA_SENSITIVITY },
     countriesPlanned: { kind: "num", min: 0, max: 250 },
+    macroExposure: UNIT,
+    supplyChainExposure: UNIT,
+    politicalExposure: UNIT,
   },
-  execution: {
-    teamSize: { kind: "num", min: 0, max: INPUT_LIMITS.count },
-    founderExperienceYears: { kind: "num", min: 0, max: 80 },
-    hasTechnicalFounder: { kind: "bool" },
-    plannedLaunchMonths: { kind: "num", min: 0, max: 240 },
+  similarity: {
+    comparableCount: COUNT,
+    failedCount: COUNT,
+    topFailedSimilarity: UNIT,
+  },
+  evidence: {
+    sourceCount: COUNT,
+    completeness: UNIT,
   },
 };
 
@@ -183,4 +311,18 @@ export function validateRiskInput(raw: unknown): InputValidation {
   }
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, input: structuredClone(raw) as unknown as RiskInput };
+}
+
+/**
+ * Evidence quality 0 to 1 from source count (5 or more sources is full) and completeness.
+ * null when neither is provided. It scales confidence and is never a risk dimension.
+ */
+export function evidenceQuality(input: RiskInput): number | null {
+  const n = input.evidence?.sourceCount?.value;
+  const c = input.evidence?.completeness?.value;
+  if (n === undefined && c === undefined) return null;
+  const parts: number[] = [];
+  if (n !== undefined) parts.push(Math.min(1, n / 5));
+  if (c !== undefined) parts.push(c);
+  return round(parts.reduce((a, b) => a + b, 0) / parts.length, 3);
 }

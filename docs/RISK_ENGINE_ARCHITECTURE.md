@@ -42,18 +42,27 @@ The score is a **heuristic risk index** from 0 to 100, where higher means more r
 
 ### 3.1 Dimensions and weights
 
-| # | Dimension | Weight |
-| --- | --- | --- |
-| 1 | Market competition and saturation | 15 |
-| 2 | Similarity to failed startups | 15 |
-| 3 | Business model risk | 15 |
-| 4 | Funding and runway risk | 15 |
-| 5 | Evidence and data quality | 15 |
-| 6 | Market timing | 10 |
-| 7 | Regulatory and compliance exposure | 8 |
-| 8 | Execution and team risk | 7 |
+| # | Dimension | Weight | Main indicators |
+| --- | --- | --- | --- |
+| A | Market (`MARKET`) | 15 | Size, growth, stagnant or declining market, validated demand, saturation, regulatory or economic barriers, changing needs, timing (stage and window). |
+| B | Product (`PRODUCT`) | 15 | Problem genuineness, value proposition clarity, product market fit evidence, differentiation, switching likelihood, dependence on immature technology. |
+| C | Business model (`BUSINESS_MODEL`) | 15 | LTV/CAC, gross margin, revenue model clarity, retention. |
+| D | Competition (`COMPETITION`) | 15 | Competitor count and strength, direct and indirect competitors, substitutes, market leaders, pricing pressure, differentiation and defensibility, new entrants, incumbents. |
+| E | Financial (`FINANCIAL`) | 15 | Cash runway, burn, revenue growth, profitability, funding dependency, debt, revenue concentration, CAC and LTV. Needs cash on hand and monthly burn. Without them the score is null. No financial metric is invented. |
+| F | Execution (`EXECUTION`) | 10 | Team capability as a whole, hiring difficulty, operational complexity, launch timeline, scaling readiness, key person dependency, bottlenecks. No judgment about any individual founder. |
+| G | Technology (`TECHNOLOGY`) | 8 | Maturity, infrastructure scalability, vendor dependency, tech debt, data security and privacy exposure, AI model dependency, IP concerns, obsolescence. |
+| H | Regulatory and external (`REGULATORY`) | 7 | Industry regulation, data protection, licensing, geography, macroeconomic, supply chain and political exposure. |
 
 Weights sum to 100. They are server configuration (`RiskScoringConfiguration`), validated at load: every weight finite and non-negative, sum within a small tolerance of 100. Request bodies cannot set weights or thresholds.
+
+Each dimension returns a score from 0 to 100 or null, a category (the band of the score, null when unscored), supporting evidence, warning signals, confidence, data completeness (share of the inputs the dimension looks at that were provided), and mitigation.
+
+Two earlier candidates are not dimensions:
+
+- **Historical similarity (Feature 01).** Comparable failed startups feed a `HISTORICAL_PATTERN` indicator (INFERRED, `10 * failed share`, or `5 * share` with fewer than 3 comparables) into Market, Product, Business model, Competition, Financial and Execution, and into the separate history analysis. It is added only to a dimension that is already scored from its own inputs, so history cannot turn an unknown dimension into a known one. Similarity is not causation.
+- **Evidence quality.** `evidence.sourceCount` and `evidence.completeness` give an evidence quality from 0 to 1. It scales overall confidence by `0.6 + 0.4 * quality` (0.6 when not provided) and never changes a score.
+
+Market timing is an indicator inside Market. Funding is part of Financial.
 
 ### 3.2 Overall score
 
@@ -63,11 +72,11 @@ Weights sum to 100. They are server configuration (`RiskScoringConfiguration`), 
 
 | Score | Band |
 | --- | --- |
-| 0-20 | Very low |
+| 0-20 | Very Low |
 | 21-40 | Low |
 | 41-60 | Moderate |
 | 61-80 | High |
-| 81-100 | Very high |
+| 81-100 | Critical |
 
 Thresholds live in configuration. They are labels for readability, not statistical cut points.
 

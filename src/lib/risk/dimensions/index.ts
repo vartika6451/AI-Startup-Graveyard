@@ -2,20 +2,20 @@ import type { DimensionResult, RiskDimension } from "../types.ts";
 import type { RiskInput } from "../input.ts";
 import { scoreBusinessModel } from "./business-model.ts";
 import { scoreCompetition } from "./competition.ts";
-import { scoreEvidence } from "./evidence.ts";
 import { scoreExecution } from "./execution.ts";
-import { scoreFunding } from "./funding.ts";
+import { scoreFinancial } from "./financial.ts";
+import { scoreMarket } from "./market.ts";
+import { scoreProduct } from "./product.ts";
 import { scoreRegulatory } from "./regulatory.ts";
-import { scoreSimilarity } from "./similarity.ts";
-import { scoreTiming } from "./timing.ts";
+import { scoreTechnology } from "./technology.ts";
 
 export const SCORERS: Record<RiskDimension, (input: RiskInput, prior: number) => DimensionResult> = {
-  COMPETITION: scoreCompetition,
-  SIMILARITY: scoreSimilarity,
+  MARKET: scoreMarket,
+  PRODUCT: scoreProduct,
   BUSINESS_MODEL: scoreBusinessModel,
-  FUNDING: scoreFunding,
-  EVIDENCE: scoreEvidence,
-  TIMING: scoreTiming,
-  REGULATORY: scoreRegulatory,
+  COMPETITION: scoreCompetition,
+  FINANCIAL: scoreFinancial,
   EXECUTION: scoreExecution,
+  TECHNOLOGY: scoreTechnology,
+  REGULATORY: scoreRegulatory,
 };

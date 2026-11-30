@@ -66,8 +66,8 @@ test("manual signal: source URL validated, bad inputs rejected", () => {
     assert.throws(mk(u), isInvalid, u);
   }
   assert.throws(() => buildManualSignal({ ideaKey: "k", dimension: "NOPE" as never, code: "X", severity: "LOW", title: "t" }), isInvalid);
-  assert.throws(() => buildManualSignal({ ideaKey: "k", dimension: "TIMING", code: "bad code", severity: "LOW", title: "t" }), isInvalid);
-  assert.throws(() => buildManualSignal({ ideaKey: "k", dimension: "TIMING", code: "X", severity: "SEVERE" as never, title: "t" }), isInvalid);
+  assert.throws(() => buildManualSignal({ ideaKey: "k", dimension: "MARKET", code: "bad code", severity: "LOW", title: "t" }), isInvalid);
+  assert.throws(() => buildManualSignal({ ideaKey: "k", dimension: "MARKET", code: "X", severity: "SEVERE" as never, title: "t" }), isInvalid);
 });
 
 function provider(matches: HistoricalMatch[] | Error): RiskHistoryProvider {

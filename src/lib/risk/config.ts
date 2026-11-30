@@ -5,7 +5,7 @@ import type { RiskDimension } from "./types.ts";
 export const RISK_ALGORITHM_VERSION = "risk-v1";
 
 export interface RiskThresholds {
-  /** Inclusive upper bounds of each band. Anything above highMax is VERY_HIGH. */
+  /** Inclusive upper bounds of each band. Anything above highMax is CRITICAL. */
   veryLowMax: number;
   lowMax: number;
   moderateMax: number;
@@ -23,14 +23,14 @@ export interface RiskConfig {
 export const DEFAULT_RISK_CONFIG: RiskConfig = {
   version: RISK_ALGORITHM_VERSION,
   weights: {
-    COMPETITION: 15,
-    SIMILARITY: 15,
+    MARKET: 15,
+    PRODUCT: 15,
     BUSINESS_MODEL: 15,
-    FUNDING: 15,
-    EVIDENCE: 15,
-    TIMING: 10,
-    REGULATORY: 8,
-    EXECUTION: 7,
+    COMPETITION: 15,
+    FINANCIAL: 15,
+    EXECUTION: 10,
+    TECHNOLOGY: 8,
+    REGULATORY: 7,
   },
   thresholds: { veryLowMax: 20, lowMax: 40, moderateMax: 60, highMax: 80 },
   unknownPrior: 60,

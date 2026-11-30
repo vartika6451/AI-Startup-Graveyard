@@ -16,11 +16,11 @@ test("scenario: FUNDING_CUT by hand (120000 -> 60000, runway 3 months -> 80 poin
   if (r.refused) return;
   assert.equal(r.hypothetical, true);
   assert.ok(r.assumptions.length >= 2);
-  assert.equal(r.scenario.dimensions.find((d) => d.dimension === "FUNDING")!.score, 80);
-  // overall rises by 15 * (80 - 65) / 100 = 2.25 -> 56.69 -> 56.7
-  assert.equal(r.scenario.overallScore, 56.7);
-  assert.equal(r.baseline.overallScore, 54.4);
-  assert.equal(r.delta, 2.3);
+  assert.equal(r.scenario.dimensions.find((d) => d.dimension === "FINANCIAL")!.score, 90); // 80 runway + 6 funding dependency + 4 history
+  // overall rises by 15 * (90 - 75) / 100 = 2.25 -> (5379 + 225) / 100 = 56.04 -> 56
+  assert.equal(r.scenario.overallScore, 56);
+  assert.equal(r.baseline.overallScore, 53.8);
+  assert.equal(r.delta, 2.2);
 });
 
 test("scenario: each kind runs, is hypothetical, carries assumptions and never lowers risk for adverse inputs", () => {
@@ -41,11 +41,11 @@ test("scenario: each kind runs, is hypothetical, carries assumptions and never l
 test("scenario: CAC increase and competitor entry hand values", () => {
   const cac = simulateScenario(fullInput(), { kind: "CAC_INCREASE", amount: 100 }); // ltv/cac 2 -> 1 (still < 3, not < 1)
   assert.ok(!cac.refused);
-  if (!cac.refused) assert.equal(cac.scenario.dimensions.find((d) => d.dimension === "BUSINESS_MODEL")!.score, 60);
+  if (!cac.refused) assert.equal(cac.scenario.dimensions.find((d) => d.dimension === "BUSINESS_MODEL")!.score, 64);
   const cac2 = simulateScenario(fullInput(), { kind: "CAC_INCREASE", amount: 150 }); // 0.8 < 1 -> +30
-  if (!cac2.refused) assert.equal(cac2.scenario.dimensions.find((d) => d.dimension === "BUSINESS_MODEL")!.score, 75);
+  if (!cac2.refused) assert.equal(cac2.scenario.dimensions.find((d) => d.dimension === "BUSINESS_MODEL")!.score, 79);
   const comp = simulateScenario(fullInput(), { kind: "COMPETITOR_ENTRY", amount: 6 }); // 11 competitors -> 40
-  if (!comp.refused) assert.equal(comp.scenario.dimensions.find((d) => d.dimension === "COMPETITION")!.score, 80);
+  if (!comp.refused) assert.equal(comp.scenario.dimensions.find((d) => d.dimension === "COMPETITION")!.score, 90);
 });
 
 test("scenario: refuses without required inputs and produces no numbers", () => {
@@ -176,5 +176,43 @@ test("service: history provider fills similarity only when the caller gave none"
   const noSim = fullInput();
   delete noSim.similarity;
   const c = await empty.service.assess(U1, noSim);
-  assert.ok(c.assessment.result.unknownDimensions.includes("SIMILARITY"));
+  assert.equal(c.assessment.history!.empty, true);
+  assert.equal(c.assessment.input.similarity, undefined);
+  assert.deepEqual(c.assessment.result.unknownDimensions, []);
+  assert.equal(c.assessment.result.dimensions.find((d) => d.dimension === "FINANCIAL")!.score, 71); // 65 runway + 6 funding dependency, no history points
+});
+
+test("scenario: dimension routing for delay, country, CAC and price", () => {
+  const dim = (r: ReturnType<typeof simulateScenario>, d: string) => (r.refused ? null : r.scenario.dimensions.find((x) => x.dimension === d)!.score);
+  const input = fullInput();
+  input.market!.timingWindowMonths = f(14);
+  input.execution!.operationalComplexity = f(0.5);
+  input.regulatory!.countriesPlanned = f(1);
+  // delay of 3 months: window 14 -> 11 (+5 -> +15 = +10 on MARKET), launch 10 -> 13 (+8 on EXECUTION), cash falls (FINANCIAL)
+  const base = scoreInput(input);
+  const delay = simulateScenario(input, { kind: "LAUNCH_DELAY", amount: 3 });
+  assert.equal(dim(delay, "MARKET")! - base.dimensions.find((d) => d.dimension === "MARKET")!.score!, 10);
+  assert.ok(dim(delay, "EXECUTION")! > base.dimensions.find((d) => d.dimension === "EXECUTION")!.score!);
+  assert.ok(dim(delay, "FINANCIAL")! > base.dimensions.find((d) => d.dimension === "FINANCIAL")!.score!);
+  // new country: REGULATORY +6 (1 -> 3 countries), EXECUTION operational complexity 0.5 -> 0.6 = +1.5
+  const country = simulateScenario(input, { kind: "NEW_COUNTRY", amount: 2 });
+  assert.equal(dim(country, "REGULATORY")! - base.dimensions.find((d) => d.dimension === "REGULATORY")!.score!, 6);
+  assert.equal(dim(country, "EXECUTION")! - base.dimensions.find((d) => d.dimension === "EXECUTION")!.score!, 1.5);
+  // CAC increase works from a stated financial.cac alone and moves FINANCIAL
+  const onlyCac = fullInput();
+  delete onlyCac.businessModel!.ltvCacRatio;
+  onlyCac.financial!.cac = f(100);
+  onlyCac.financial!.ltv = f(120);
+  const cac = simulateScenario(onlyCac, { kind: "CAC_INCREASE", amount: 50 }); // cac 150 > ltv 120 -> +10
+  assert.equal(dim(cac, "FINANCIAL")! - scoreInput(onlyCac).dimensions.find((d) => d.dimension === "FINANCIAL")!.score!, 10);
+  const none = fullInput();
+  delete none.businessModel!.ltvCacRatio;
+  assert.equal(simulateScenario(none, { kind: "CAC_INCREASE", amount: 50 }).refused, true);
+  // price cut scales a stated ltv
+  const price = fullInput();
+  price.financial!.monthlyRevenue = f(1000);
+  price.financial!.ltv = f(300);
+  price.financial!.cac = f(250);
+  const cut = simulateScenario(price, { kind: "PRICE_CUT", amount: 50 }); // ltv 150 < cac 250 -> +10 FINANCIAL
+  assert.ok(!cut.refused);
 });
