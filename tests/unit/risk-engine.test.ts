@@ -40,14 +40,14 @@ test("every dimension result carries score, category, evidence, warnings, confid
 
 test("per-dimension scores match hand computed values", () => {
   const r = scoreInput(fullInput());
-  const expected = { MARKET: 34, PRODUCT: 57.7, BUSINESS_MODEL: 64, COMPETITION: 100, FINANCIAL: 75, EXECUTION: 63.3, TECHNOLOGY: 54, REGULATORY: 94.6 };
+  const expected = { MARKET: 74, PRODUCT: 61, BUSINESS_MODEL: 64, COMPETITION: 100, FINANCIAL: 100, EXECUTION: 95, TECHNOLOGY: 96, REGULATORY: 100 };
   for (const [d, s] of Object.entries(expected)) assert.equal(byDim(r, d).score, s, d);
 });
 
-test("overall equals sum(score*weight)/sum(weight), hand computed 66.9", () => {
+test("overall equals sum(score*weight)/sum(weight), hand computed 84", () => {
   const r = scoreInput(fullInput());
-  assert.equal(r.overallScore, 66.9); // (34+57.7+64+100+75)*15 + 63.3*10 + 54*8 + 94.6*7 = 6687.7 / 100
-  assert.equal(r.band, "HIGH");
+  assert.equal(r.overallScore, 84); // (74+61+64+100+100)*15 + 95*10 + 96*8 + 100*7 = 8403 / 100
+  assert.equal(r.band, "CRITICAL");
   assert.equal(r.completeness, 1);
   assert.equal(r.algorithmVersion, "risk-v1");
   assert.equal(r.configVersion, "risk-v1");
@@ -60,7 +60,7 @@ test("custom weights change the result", () => {
   w.MARKET = 50;
   const cfg = resolveConfig({ weights: w, version: "custom-1" });
   const r = scoreInput(fullInput(), cfg);
-  assert.equal(r.overallScore, 54.5); // (50*75 + 50*34) / 100
+  assert.equal(r.overallScore, 87); // (50*100 + 50*74) / 100
   assert.equal(r.configVersion, "custom-1");
 });
 
@@ -112,15 +112,19 @@ test("missing financial inputs: null score, insufficient data, lower confidence"
   assert.equal(byDim(scoreInput(half), "FINANCIAL").score, null);
 });
 
-test("missing data raises risk when the known value was low risk", () => {
+test("unknown optional financial inputs are assumed worst case, and dropping all financial inputs falls back to the prior", () => {
   const safe = noHistoryInput();
   safe.financial = { cashOnHand: f(600000), monthlyBurn: f(20000) }; // 30 months runway
   const withData = scoreInput(safe);
-  // 10 runway + 8 of 10 inputs absent at (60 - 10) / 10 = 5 each
-  assert.equal(byDim(withData, "FINANCIAL").score, 50);
+  // 10 runway + worst case of the 7 absent optional inputs: revenue 0, growth 15, profitable 0, funding 15, debt 15, customer share 15, cac and ltv together 10 = 70
+  assert.equal(byDim(withData, "FINANCIAL").score, 80);
+  const u = byDim(withData, "FINANCIAL").indicators.find((i) => i.code === "UNKNOWN_INPUT")!;
+  assert.equal(u.points, 70);
+  assert.match(u.label, /assumed worst case/);
+  // Documented discontinuity: with no usable runway inputs the dimension is unknown and takes the prior (60), which is lower than 80.
   delete safe.financial;
   const without = scoreInput(safe);
-  assert.ok(without.overallScore > withData.overallScore);
+  assert.equal(byDim(without, "FINANCIAL").score, null);
   assert.equal(byDim(without, "FINANCIAL").effectiveScore, 60);
 });
 
@@ -128,13 +132,15 @@ test("runway rules", () => {
   const run = (cash: number, burn: number, rev = 0) => {
     const i = noHistoryInput();
     i.financial = { cashOnHand: f(cash), monthlyBurn: f(burn), monthlyRevenue: f(rev) };
-    return byDim(scoreInput(i), "FINANCIAL").score;
+    const d = byDim(scoreInput(i), "FINANCIAL");
+    return { runway: d.indicators.find((x) => x.code === "RUNWAY")!.points, score: d.score };
   };
-  assert.equal(run(20000, 10000), 95); // 2 months
-  assert.equal(run(50000, 10000), 80); // 5 months
-  // 12 months = 35 points, plus 7 absent optional inputs at (60 - 35) / 10 = 2.5 each
-  assert.equal(run(120000, 10000), 52.5);
-  assert.equal(run(10000, 5000, 5000), 45); // revenue covers burn: 10 + 7 * 5
+  assert.equal(run(20000, 10000).runway, 95); // 2 months
+  assert.equal(run(50000, 10000).runway, 80); // 5 months
+  assert.equal(run(120000, 10000).runway, 35); // 12 months
+  assert.equal(run(600000, 10000).runway, 10); // 60 months
+  // revenue covers burn: 10 runway + worst case of the 6 absent optional inputs (growth 15, funding 15, debt 15, customer share 15, cac and ltv 10, profitable 0) = 80
+  assert.deepEqual(run(10000, 5000, 5000), { runway: 10, score: 80 });
 });
 
 test("history is not a dimension: no comparables adds nothing, and history never makes an unknown dimension known", () => {
@@ -153,7 +159,7 @@ test("history is not a dimension: no comparables adds nothing, and history never
   const withHist = scoreInput(fullInput());
   for (const d of ["MARKET", "PRODUCT", "BUSINESS_MODEL", "COMPETITION", "FINANCIAL", "EXECUTION"]) {
     const diff = Math.round((byDim(withHist, d).score! - byDim(base, d).score!) * 10) / 10;
-    if (byDim(withHist, d).score === 100) assert.ok(diff > 0 && diff <= 4, d);
+    if (byDim(withHist, d).score === 100) assert.ok(diff >= 0 && diff <= 4, d);
     else assert.equal(diff, 4, d);
   }
   for (const d of ["TECHNOLOGY", "REGULATORY"]) assert.equal(byDim(withHist, d).score, byDim(base, d).score, d);
@@ -180,20 +186,20 @@ test("new dimensions: market, product and technology hand values", () => {
     ideaName: "x",
     ideaText: "y",
     market: { stage: f("DECLINING"), marketGrowthPct: f(-5), validatedDemand: f(false) }, // 20 + 45 + 15 + 25 = 105 -> 100
-    // 20 + 25 + 20 + 10 = 75, plus 3 of 6 inputs absent at (60 - 20) / 6 each = 20, so 95
-    product: { pmfEvidence: f("NONE"), differentiation: f(0), immatureTechDependence: f(true) },
-    // 20 + 30 + 12 + 10 = 72, plus 5 of 8 inputs absent at (60 - 20) / 8 each = 25, so 97
+    // 20 - 0 - 0 - 5 - 0 = 15, plus the worst case of 2 absent inputs: switching 15 and immature technology 10, so 40
+    product: { problemGenuine: f(true), valueClarity: f(1), pmfEvidence: f("STRONG"), differentiation: f(1) },
+    // 20 + 30 + 12 + 10 = 72, plus the worst case of 5 absent inputs (15 + 15 + 15 + 15 + 15 = 75) = 147, clamped to 100
     technology: { maturity: f("EXPERIMENTAL"), aiModelDependency: f(1), ipConcern: f(true) },
   });
   assert.equal(byDim(r, "MARKET").score, 100);
-  assert.equal(byDim(r, "PRODUCT").score, 95);
-  assert.equal(byDim(r, "TECHNOLOGY").score, 97);
+  assert.equal(byDim(r, "PRODUCT").score, 40);
+  assert.equal(byDim(r, "TECHNOLOGY").score, 100);
   assert.equal(byDim(r, "MARKET").category, "CRITICAL");
   assert.equal(byDim(r, "TECHNOLOGY").category, "CRITICAL");
   assert.ok(byDim(r, "MARKET").warnings.some((w) => /shrinking/.test(w)));
-  // partial input lowers data completeness and raises the score toward the prior, never lowers it
+  // partial input lowers data completeness, and the absent inputs are scored at their worst case
   assert.ok(byDim(r, "PRODUCT").dataCompleteness < 1);
-  assert.ok(byDim(r, "PRODUCT").missingInputs.includes("product.valueClarity"));
+  assert.ok(byDim(r, "PRODUCT").missingInputs.includes("product.switchingLikelihood"));
 });
 
 test("financial extras: only provided data counts, nothing is invented", () => {

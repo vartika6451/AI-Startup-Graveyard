@@ -16,26 +16,26 @@ export function scoreRegulatory(input: RiskInput, prior: number): DimensionResul
     return a.insufficient(prior, core.map((k) => `regulatory.${k}`), "Regulatory and external exposure unknown.");
   }
   a.add("BASE", "Baseline", 10);
-  const reg = a.use("regulatory.regulatedSector", r.regulatedSector);
+  const reg = a.use("regulatory.regulatedSector", r.regulatedSector, 40);
   if (reg) {
     a.add("REGULATED_SECTOR", "Operates in a regulated sector", 40);
     a.mitigate("Get regulatory counsel early and map required approvals before building.", 1);
   }
-  const lic = a.use("regulatory.licensesRequired", r.licensesRequired);
+  const lic = a.use("regulatory.licensesRequired", r.licensesRequired, 24);
   if (lic !== undefined && lic > 0) a.add("LICENSES", `${lic} licenses required`, Math.min(24, 8 * lic));
-  const ds = a.use("regulatory.dataSensitivity", r.dataSensitivity);
+  const ds = a.use("regulatory.dataSensitivity", r.dataSensitivity, 20);
   if (ds === "PERSONAL") a.add("PERSONAL_DATA", "Handles personal data", 8);
   if (ds === "SENSITIVE") {
     a.add("SENSITIVE_DATA", "Handles sensitive data", 20);
     a.mitigate("Plan security and privacy controls (access control, retention, audit) from the start.", 1);
   }
-  const countries = a.use("regulatory.countriesPlanned", r.countriesPlanned);
+  const countries = a.use("regulatory.countriesPlanned", r.countriesPlanned, 15);
   if (countries !== undefined && countries > 1) a.add("MULTI_COUNTRY", `${countries} countries planned`, Math.min(15, 3 * (countries - 1)));
-  const macro = a.use("regulatory.macroExposure", r.macroExposure);
+  const macro = a.use("regulatory.macroExposure", r.macroExposure, 10);
   if (macro !== undefined) a.add("MACRO_EXPOSURE", `Macroeconomic exposure ${Math.round(macro * 100)}%`, 10 * macro);
-  const sc = a.use("regulatory.supplyChainExposure", r.supplyChainExposure);
+  const sc = a.use("regulatory.supplyChainExposure", r.supplyChainExposure, 10);
   if (sc !== undefined) a.add("SUPPLY_CHAIN_EXPOSURE", `Supply chain exposure ${Math.round(sc * 100)}%`, 10 * sc);
-  const pol = a.use("regulatory.politicalExposure", r.politicalExposure);
+  const pol = a.use("regulatory.politicalExposure", r.politicalExposure, 10);
   if (pol !== undefined) a.add("POLITICAL_EXPOSURE", `Political exposure ${Math.round(pol * 100)}%`, 10 * pol);
-  return a.scored(prior);
+  return a.scored();
 }

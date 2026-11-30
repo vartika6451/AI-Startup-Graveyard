@@ -12,10 +12,11 @@ export function f<T>(value: T, source: DataSource = "USER_PROVIDED"): Field<T> {
 
 /**
  * Specified input, not every optional field. Dimension scores include +4 from history (4 failed of
- * 10 comparables, 10 * 0.4) for the six history-informed dimensions, and an UNKNOWN_INPUT share for
- * every optional field left out: MARKET 34, PRODUCT 57.7, BUSINESS_MODEL 64, COMPETITION 100
- * (clamped), FINANCIAL 75, EXECUTION 63.3, TECHNOLOGY 54, REGULATORY 94.6.
- * Overall with default weights = 6687.7 / 100 = 66.9.
+ * 10 comparables, 10 * 0.4) for the six history-informed dimensions, and the worst case points of every
+ * optional field left out (UNKNOWN_INPUT): MARKET 74, PRODUCT 61, BUSINESS_MODEL 64, COMPETITION 100
+ * (clamped from 125), FINANCIAL 100 (clamped from 130), EXECUTION 95, TECHNOLOGY 96, REGULATORY 100
+ * (clamped from 111).
+ * Overall with default weights = (74 + 61 + 64 + 100 + 100) * 15 + 95 * 10 + 96 * 8 + 100 * 7 = 8403 / 100 = 84.
  */
 export function fullInput(): RiskInput {
   return {
@@ -32,6 +33,17 @@ export function fullInput(): RiskInput {
     similarity: { comparableCount: f(10, "HISTORICAL"), failedCount: f(4, "HISTORICAL"), topFailedSimilarity: f(0.8, "HISTORICAL") },
     evidence: { sourceCount: f(4, "MEASURED"), completeness: f(0.5, "MEASURED") },
   };
+}
+
+/**
+ * Supplies every optional financial field with moderate values so the dimension has no unknown inputs
+ * and does not saturate at 100. Runway stays 6 months (65 points) and funding dependency 0.4 (6 points).
+ */
+export function completeFinancial(i: RiskInput): RiskInput {
+  Object.assign(i.financial!, {
+    monthlyRevenueGrowthPct: f(8), profitable: f(false), debt: f(0), topCustomerSharePct: f(10), cac: f(100), ltv: f(300),
+  });
+  return i;
 }
 
 /** fullInput without the historical group, so dimension scores carry no history points. */

@@ -5,21 +5,22 @@ import { scoreInput } from "../../src/lib/risk/scoring.ts";
 import { SCENARIO_KINDS, simulateScenario } from "../../src/lib/risk/scenarios.ts";
 import { MAX_SCENARIOS_PER_ASSESSMENT, RiskAssessmentService } from "../../src/lib/risk/services/risk-assessment-service.ts";
 import type { HistoricalMatch, RiskHistoryProvider } from "../../src/lib/risk/history.ts";
-import { MemAssessments, MemScenarios, MemSignals, f, fullInput } from "./risk-helpers.ts";
+import { MemAssessments, MemScenarios, MemSignals, completeFinancial, f, fullInput } from "./risk-helpers.ts";
 import { U1, U2 } from "./intelligence-helpers.ts";
 
 const code = (c: string) => (e: unknown) => e instanceof ServiceError && e.code === c;
 
 test("scenario: FUNDING_CUT by hand (120000 -> 60000, runway 3 months -> 80 points)", () => {
-  const r = simulateScenario(fullInput(), { kind: "FUNDING_CUT", amount: 50 });
+  const r = simulateScenario(completeFinancial(fullInput()), { kind: "FUNDING_CUT", amount: 50 });
   assert.equal(r.refused, false);
   if (r.refused) return;
   assert.equal(r.hypothetical, true);
   assert.ok(r.assumptions.length >= 2);
-  assert.equal(r.scenario.dimensions.find((d) => d.dimension === "FINANCIAL")!.score, 90); // 80 runway + 6 funding dependency + 4 history (absent optional inputs add 0 once runway is above the prior)
-  // overall rises by 15 * (90 - 75) / 100 = 2.25 -> (6687.7 + 225) / 100 = 69.1
-  assert.equal(r.scenario.overallScore, 69.1);
-  assert.equal(r.baseline.overallScore, 66.9);
+  assert.equal(r.scenario.dimensions.find((d) => d.dimension === "FINANCIAL")!.score, 90); // 80 runway + 6 funding dependency + 4 history (every optional financial input is supplied, so no unknown inputs)
+  // baseline: financial 75, overall (74+61+64+100+75)*15 + 950 + 768 + 700 = 8028 / 100 = 80.3
+  // overall rises by 15 * (90 - 75) / 100 = 2.25 -> (8028 + 225) / 100 = 82.5
+  assert.equal(r.scenario.overallScore, 82.5);
+  assert.equal(r.baseline.overallScore, 80.3);
   assert.equal(r.delta, 2.2);
 });
 
@@ -180,12 +181,15 @@ test("service: history provider fills similarity only when the caller gave none"
   assert.equal(c.assessment.history!.empty, true);
   assert.equal(c.assessment.input.similarity, undefined);
   assert.deepEqual(c.assessment.result.unknownDimensions, []);
-  assert.equal(c.assessment.result.dimensions.find((d) => d.dimension === "FINANCIAL")!.score, 71); // 65 runway + 6 funding dependency, no history points
+  const fin = c.assessment.result.dimensions.find((d) => d.dimension === "FINANCIAL")!;
+  assert.equal(fin.score, 100); // 65 runway + 6 funding dependency + 55 worst case unknown inputs = 126, clamped
+  assert.ok(!fin.indicators.some((x) => x.code === "HISTORICAL_PATTERN"));
 });
 
 test("scenario: dimension routing for delay, country, CAC and price", () => {
   const dim = (r: ReturnType<typeof simulateScenario>, d: string) => (r.refused ? null : r.scenario.dimensions.find((x) => x.dimension === d)!.score);
-  const input = fullInput();
+  const input = completeFinancial(fullInput());
+  Object.assign(input.regulatory!, { macroExposure: f(0.1), supplyChainExposure: f(0.1), politicalExposure: f(0.1) });
   input.market!.timingWindowMonths = f(14);
   input.execution!.operationalComplexity = f(0.5);
   input.regulatory!.countriesPlanned = f(1);
@@ -200,7 +204,7 @@ test("scenario: dimension routing for delay, country, CAC and price", () => {
   assert.equal(dim(country, "REGULATORY")! - base.dimensions.find((d) => d.dimension === "REGULATORY")!.score!, 6);
   assert.equal(dim(country, "EXECUTION")! - base.dimensions.find((d) => d.dimension === "EXECUTION")!.score!, 1.5);
   // CAC increase works from a stated financial.cac alone and moves FINANCIAL
-  const onlyCac = fullInput();
+  const onlyCac = completeFinancial(fullInput());
   delete onlyCac.businessModel!.ltvCacRatio;
   onlyCac.financial!.cac = f(100);
   onlyCac.financial!.ltv = f(120);

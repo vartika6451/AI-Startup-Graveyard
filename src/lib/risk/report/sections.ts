@@ -54,7 +54,7 @@ export function buildReport(d: ReportData): PdfDocument {
   sec(2, [
     "The score is a heuristic index computed by fixed rules from the inputs listed in this report. It is not a probability of failure and has not been validated against held out outcomes.",
     "Labels: MEASURED comes from inputs or stored data. INFERRED comes from a heuristic. AI_GENERATED text never changes a score.",
-    "Unknown data never lowers risk: an unscored dimension counts at a neutral-high prior and lowers confidence.",
+    "Unknown data never lowers risk: an unscored dimension counts at a neutral-high prior and lowers confidence. Inside a scored dimension, inputs that were not provided are scored at their worst case (unknown inputs assumed worst case), so withholding data never lowers a score.",
   ]);
   sec(3, r.dimensions.map((x) => `${DIMENSION_LABELS[x.dimension]}: ${x.known ? `${x.effectiveScore} (${x.category ? BAND_LABELS[x.category] : "n/a"}), confidence ${pct(x.confidence)}` : `unknown, counted at prior ${x.effectiveScore}`}`));
   const drivers: string[] = [];

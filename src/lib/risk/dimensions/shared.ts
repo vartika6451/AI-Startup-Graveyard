@@ -12,6 +12,8 @@ export class Acc {
   missing: string[] = [];
   /** Inputs this dimension looked at, and how many it expected. Drives confidence and data completeness. */
   private used: Array<Field<unknown> | undefined> = [];
+  private worstByGroup = new Map<string, number>();
+  private absentGroups = new Set<string>();
 
   constructor(dimension: RiskDimension) {
     this.dimension = dimension;
@@ -21,10 +23,19 @@ export class Acc {
     this.indicators.push({ code, label, points, origin });
   }
 
-  /** Reads an optional input, records it as expected, and records it as missing when absent. */
-  use<T>(path: string, f: Field<T> | undefined): T | undefined {
+  /**
+   * Reads an optional input, records it as expected, and records it as missing when absent.
+   * `worst` is the most points this input can add to the dimension. An absent input is scored at
+   * that worst case (see scored()). Inputs that only matter together (for example cac and ltv)
+   * share a `group`, and the group's worst case is counted once when any member is absent.
+   */
+  use<T>(path: string, f: Field<T> | undefined, worst: number, group: string = path): T | undefined {
     this.used.push(f);
-    if (f === undefined) this.missing.push(path);
+    this.worstByGroup.set(group, Math.max(this.worstByGroup.get(group) ?? 0, worst));
+    if (f === undefined) {
+      this.missing.push(path);
+      this.absentGroups.add(group);
+    }
     return f?.value;
   }
 
@@ -37,24 +48,23 @@ export class Acc {
   }
 
   /**
-   * Missing optional inputs are unknown, not benign. Each absent expected input adds an UNKNOWN_INPUT
-   * indicator worth an equal share of the gap between the unknown prior and the known baseline
-   * (BASE or RUNWAY points), so a dimension with nothing but its baseline lands on the prior and
-   * a partial dimension is never scored as if the missing inputs were favourable. A supplied input
-   * can still lower the score when it is better than the neutral share, which is real information.
-   * Limit: withholding an input that would have scored above its neutral share can still lower the
-   * score, because the neutral share is an average and not each input's worst case.
+   * Missing optional inputs are unknown, and unknown is assumed worst case. Each absent input (or
+   * input group) adds its maximum possible points through one UNKNOWN_INPUT indicator. Omitting an
+   * input therefore never scores lower than providing it with any value, for every input of every
+   * dimension. Cost: a dimension with a few inputs and many absent ones can score high, and a
+   * dimension with no usable inputs at all is not scored (null, prior applied at the overall level),
+   * so the score steps up when a first input is supplied to an otherwise empty dimension.
+   * HISTORICAL_PATTERN is not a user input and is exempt: no comparables adds no points.
    */
-  scored(prior: number): DimensionResult {
+  scored(): DimensionResult {
     const expected = this.used.length;
     const present = this.used.filter((f) => f !== undefined).length;
     const absent = expected - present;
-    const known = this.indicators.filter((i) => i.code === "BASE" || i.code === "RUNWAY").reduce((x, i) => x + i.points, 0);
-    if (absent > 0 && expected > 0) {
-      const share = Math.max(0, prior - known) / expected;
-      const uplift = share * absent;
+    if (absent > 0) {
+      let uplift = 0;
+      for (const g of this.absentGroups) uplift += this.worstByGroup.get(g) ?? 0;
       if (uplift > 0) {
-        this.indicators.push({ code: "UNKNOWN_INPUT", label: `${absent} of ${expected} inputs not provided, counted as unknown (neutral prior share), not as safe`, points: uplift, origin: "INFERRED" });
+        this.indicators.push({ code: "UNKNOWN_INPUT", label: `${absent} of ${expected} inputs not provided: unknown inputs assumed worst case, not safe`, points: uplift, origin: "INFERRED" });
       }
     }
     const score = this.total();

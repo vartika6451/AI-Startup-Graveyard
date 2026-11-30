@@ -48,7 +48,7 @@ export function DimensionCard({ d }: { d: DimensionView }) {
           <ul className="text-sm space-y-1">{d.mitigation.map((m, i) => <li key={i}><OriginBadge origin={m.origin} /> {m.text}</li>)}</ul>
         </div>
       )}
-      {d.missingInputs.length > 0 && <p className="text-xs">Would improve confidence: {d.missingInputs.join(", ")}</p>}
+      {d.missingInputs.length > 0 && <p className="text-xs">{d.known ? "Unknown inputs assumed worst case. Providing them would improve confidence" : "Would improve confidence"}: {d.missingInputs.join(", ")}</p>}
     </article>
   );
 }
