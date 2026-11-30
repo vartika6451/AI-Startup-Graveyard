@@ -2,7 +2,7 @@
 
 /**
  * Startup Intelligence dashboard. UNCOMPILED and not browser tested (no node_modules in the
- * authoring sandbox). All API text is rendered as React text. No dangerouslySetInnerHTML,
+ * authoring sandbox). All API text is rendered as React text. No raw HTML injection,
  * no remote images or logos.
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
