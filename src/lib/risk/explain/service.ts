@@ -11,6 +11,7 @@ import { buildPrompt } from "./prompt.ts";
 import type { LlmProvider } from "./provider.ts";
 import { resolveQuestion } from "./questions.ts";
 import type { QuestionId } from "./questions.ts";
+import { sanitizeUntrusted } from "./sanitize.ts";
 import { templateStatements } from "./template.ts";
 import type { Statement } from "./template.ts";
 
@@ -77,7 +78,7 @@ export class ExplanationService {
     // built from stored patterns, or claims citing only HISTORICAL stored evidence, carry it.
     return {
       assessmentId: a.id,
-      question: { id: q.id, text: q.text },
+      question: { id: q.id, text: q.id === "FREE_TEXT" ? sanitizeUntrusted(q.text, 500) : q.text },
       mode,
       fallbackReason,
       engine: { overallScore: ctx.overallScore, band: ctx.band, confidence: ctx.confidence, completeness: ctx.completeness },

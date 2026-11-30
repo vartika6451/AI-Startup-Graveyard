@@ -136,3 +136,34 @@ Rules:
 
 - Baseline `npm test`: 165 tests, 161 pass, 0 fail, 4 skipped. Run in the sandbox for this stage.
 - Type check, lint, build, Prisma client generation, migration apply and any browser or database test: not run in the sandbox. CI runs them.
+
+## 7. Server layer (implemented, uncompiled)
+
+Status: written without `tsc`, `eslint`, `next build`, `prisma generate` or Postgres. Only the pure code and the in-memory behavior are covered by `npm test`. The Prisma adapters (`src/lib/risk-server/*`), the nine routes under `src/app/api/risk-assessments`, `risk-signals` and `startups/[id]/risks`, and the migration `20260901000000_risk_engine` have never been compiled or run.
+
+Differences from the design in section 2, decided while building the adapters:
+
+- The owner column is `ownerId` (not `userId`) on every user owned table, and every adapter query filters on it. There is no admin override and no `risk:read:any` permission.
+- `RiskAssessment` stores `inputSnapshot`, `resultSnapshot`, `historySnapshot` and `configSnapshot` as JSON, so a stored assessment is reproduced exactly and later config changes do not rewrite it. `RiskDimensionScore`, `RiskEvidence` and `RiskRecommendation` rows are written alongside for querying.
+- `startupId` is nullable (ad-hoc ideas) and uses `ON DELETE SET NULL`. `RiskAssessmentHistory.assessmentId` also uses `SET NULL`, so the trend trail survives deleting an assessment.
+- Dimension names and bands are the engine's: MARKET, PRODUCT, BUSINESS_MODEL, COMPETITION, FINANCIAL, EXECUTION, TECHNOLOGY, REGULATORY, and VERY_LOW to CRITICAL.
+
+Routes (all: `withApi`, session user, permission, rate limit, schema validation, `privateJson`, audit on writes, 404 for not owned):
+
+| Route | Permission | Rate rule |
+| --- | --- | --- |
+| GET, POST `/api/risk-assessments` | risk:read, risk:write | riskRead, riskCreate or riskCreateFree (FREE) |
+| GET `/api/risk-assessments/:id` | risk:read | riskRead |
+| GET `/api/risk-assessments/:id/signals` | risk:read | riskRead |
+| GET, POST `/api/risk-assessments/:id/scenarios` | risk:read, risk:write | riskRead, riskScenario |
+| GET `/api/risk-assessments/:id/history` | risk:read | riskRead |
+| POST `/api/risk-assessments/:id/report` (application/pdf) | risk:report | riskReport |
+| POST `/api/risk-assessments/:id/explain` | risk:explain | riskExplain |
+| PATCH `/api/risk-signals/:id` | risk:write | riskSignalWrite |
+| GET `/api/startups/:id/risks` | risk:read | riskRead |
+
+Explanation: `src/lib/risk/explain/`. Question allowlist plus bounded free text, retrieval limited to the stored assessment, its signals and the linked startup's stored sources, a prompt that wraps untrusted text in `<<<DATA ... DATA>>>` blocks, a provider interface that is disabled unless `RISK_LLM_PROVIDER` is set, a citation and number check on model output, and a deterministic template fallback. Scores in every response are copied from the stored engine result. One `AIUsage` row is written per real model call.
+
+Report: `src/lib/risk/report/`. A hand-built PDF 1.4 writer (text only, escaped, capped at 40 pages and 1 MB) and 12 sections.
+
+Known limits: stated failure reasons are not passed from Feature 01 to the history analysis (they carry no source id in the current schema). The in-memory rate limiter is per process. The explain route runs one model call per request, bounded by a two-call concurrency gate.
