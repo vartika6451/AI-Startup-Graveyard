@@ -45,6 +45,7 @@ model Startup {
   events      StartupEvent[]
   sources     StartupSource[]
   embeddings  StartupEmbedding[]
+  riskAssessments RiskAssessment[]
 
   @@index([industry])
   @@index([searchVector], type: Gin, map: "startups_searchVector_idx")
@@ -121,6 +122,10 @@ model User {
   aiUsages           AIUsage[]
   startupComparisons StartupComparison[]
   searchHistory      SearchHistory[]
+  riskAssessments    RiskAssessment[]
+  riskSignals        RiskSignal[]
+  riskScenarios      RiskScenario[]
+  riskHistory        RiskAssessmentHistory[]
 
   @@map("users")
 }
@@ -340,4 +345,220 @@ model SearchHistory {
 
   @@index([userId, createdAt])
   @@map("searchHistory")
+}
+
+// Predictive Risk Engine (additive). See prisma/migrations/20260901000000_risk_engine/README.md.
+// The score is a heuristic risk index, not a probability of failure. Every user owned row
+// carries ownerId and every query filters by it.
+
+enum RiskDimension {
+  MARKET
+  PRODUCT
+  BUSINESS_MODEL
+  COMPETITION
+  FINANCIAL
+  EXECUTION
+  TECHNOLOGY
+  REGULATORY
+}
+
+enum RiskBand {
+  VERY_LOW
+  LOW
+  MODERATE
+  HIGH
+  CRITICAL
+}
+
+enum RiskSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum RiskSignalStatus {
+  NEW
+  ACKNOWLEDGED
+  INVESTIGATING
+  RESOLVED
+  DISMISSED
+}
+
+enum RiskOrigin {
+  MEASURED
+  INFERRED
+  AI_GENERATED
+}
+
+enum RiskEvidenceKind {
+  MEASURED
+  USER_PROVIDED
+  AI_GENERATED
+  HISTORICAL
+}
+
+model RiskAssessment {
+  id              String    @id @default(uuid())
+  ownerId         String
+  owner           User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  // Null for ad-hoc ideas. SetNull keeps the assessment when a catalogue row is removed.
+  startupId       String?
+  startup         Startup?  @relation(fields: [startupId], references: [id], onDelete: SetNull)
+  ideaName        String
+  ideaKey         String
+  inputHash       String
+  methodVersion   String
+  configVersion   String
+  configSnapshot  Json
+  overallScore    Float
+  band            RiskBand
+  confidence      Float
+  completeness    Float
+  evidenceQuality Float?
+  inputSnapshot   Json
+  resultSnapshot  Json
+  historySnapshot Json?
+  createdAt       DateTime  @default(now())
+
+  dimensionScores RiskDimensionScore[]
+  signals         RiskSignal[]
+  recommendations RiskRecommendation[]
+  scenarios       RiskScenario[]
+  history         RiskAssessmentHistory[]
+
+  @@index([ownerId, createdAt])
+  @@index([ownerId, ideaKey, createdAt])
+  @@index([startupId])
+  @@index([createdAt])
+  @@map("riskAssessments")
+}
+
+model RiskDimensionScore {
+  id               String         @id @default(uuid())
+  assessmentId     String
+  assessment       RiskAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  dimension        RiskDimension
+  score            Float?
+  effectiveScore   Float
+  weight           Float
+  known            Boolean
+  category         RiskBand?
+  confidence       Float
+  dataCompleteness Float
+
+  evidence RiskEvidence[]
+
+  @@unique([assessmentId, dimension])
+  @@map("riskDimensionScores")
+}
+
+model RiskSignal {
+  id           String           @id @default(uuid())
+  ownerId      String
+  owner        User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  assessmentId String
+  assessment   RiskAssessment   @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  dimension    RiskDimension
+  code         String
+  severity     RiskSeverity
+  origin       RiskOrigin
+  title        String
+  dedupeKey    String
+  status       RiskSignalStatus @default(NEW)
+  detectedAt   DateTime         @default(now())
+  updatedAt    DateTime         @default(now()) @updatedAt
+
+  evidence RiskEvidence[]
+
+  @@unique([assessmentId, dedupeKey])
+  @@index([ownerId, dedupeKey])
+  @@index([ownerId, status])
+  @@map("riskSignals")
+}
+
+model RiskEvidence {
+  id               String              @id @default(uuid())
+  signalId         String?
+  signal           RiskSignal?         @relation(fields: [signalId], references: [id], onDelete: Cascade)
+  dimensionScoreId String?
+  dimensionScore   RiskDimensionScore? @relation(fields: [dimensionScoreId], references: [id], onDelete: Cascade)
+  kind             RiskEvidenceKind
+  note             String
+  // Stored references only. A source url is never fetched by the server.
+  startupId        String?
+  sourceId         String?
+  sourceUrl        String?
+
+  @@index([signalId])
+  @@index([dimensionScoreId])
+  @@map("riskEvidence")
+}
+
+model RiskRecommendation {
+  id           String         @id @default(uuid())
+  assessmentId String
+  assessment   RiskAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  dimension    RiskDimension
+  text         String
+  priority     Int
+  phase        String
+  origin       RiskOrigin
+  impact       Float
+
+  @@index([assessmentId])
+  @@map("riskRecommendations")
+}
+
+model RiskScenario {
+  id           String         @id @default(uuid())
+  ownerId      String
+  owner        User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  assessmentId String
+  assessment   RiskAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  kind         String
+  amount       Float
+  createdAt    DateTime       @default(now())
+
+  result RiskScenarioResult?
+
+  @@index([ownerId, assessmentId])
+  @@map("riskScenarios")
+}
+
+model RiskScenarioResult {
+  id             String       @id @default(uuid())
+  scenarioId     String       @unique
+  scenario       RiskScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  refused        Boolean
+  overallScore   Float?
+  band           RiskBand?
+  delta          Float?
+  assumptions    String[]
+  resultSnapshot Json
+
+  @@map("riskScenarioResults")
+}
+
+// Append-only trail for trend views. assessmentId is SetNull so history outlives a deleted
+// assessment row.
+model RiskAssessmentHistory {
+  id              String          @id @default(uuid())
+  ownerId         String
+  owner           User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  assessmentId    String?
+  assessment      RiskAssessment? @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+  startupId       String?
+  ideaKey         String
+  methodVersion   String
+  overallScore    Float
+  band            RiskBand
+  confidence      Float
+  dimensionScores Json
+  createdAt       DateTime        @default(now())
+
+  @@index([ownerId, ideaKey, createdAt])
+  @@index([ownerId, createdAt])
+  @@index([startupId])
+  @@map("riskAssessmentHistory")
 }

@@ -13,6 +13,7 @@ Next.js 15.2.8 (App Router, Turbopack in dev), React 19, TypeScript, Tailwind v4
 | `src/app/page.tsx`, `login/`, `signup/` | Landing and auth pages (client) |
 | `src/app/dashboard/layout.tsx` | Client layout with the only auth guard (effect redirect, lines 51-54) |
 | `src/app/dashboard/{page,database,patterns,saved,trends}/page.tsx` | Server components that call Prisma directly, then pass data to `*Client.tsx` components |
+| `src/app/dashboard/risk/*`, `src/components/risk/*` | Risk dashboard: server page checks the session, then `RiskClient.tsx` calls the `/api/risk-*` routes. Charts are inline SVG fed by `src/lib/risk/chart-geometry.ts`. Uncompiled, see RISK_ENGINE_REPORT.md |
 | `src/app/dashboard/analyze/page.tsx` | 882-line client page that posts to `/api/analyze` |
 | `src/app/api/auth/{login,signup,logout,me}` | Cookie session handlers |
 | `src/app/api/{analyze,analyses,analyses/[id],startups}` | Data handlers, no auth |
@@ -68,8 +69,12 @@ The "current state" sections above describe the code before FEAT-002. Now:
 | intelligence:match | no | yes | yes | yes | yes |
 | intelligence:compare:own | no | yes | yes | yes | yes |
 | intelligence:history:own | no | yes | yes | yes | yes |
+| risk:read | no | yes | yes | yes | yes |
+| risk:write | no | yes | yes | yes | yes |
+| risk:explain | no | no | yes | yes | yes |
+| risk:report | no | no | yes | yes | yes |
 
-The matrix is `PERMISSION_MATRIX` in `src/lib/auth/rbac.ts` and is tested. Premium currently has no extra permissions (no paid features exist). `analysis:read:any`, `audit:read` and `users:manage` are defined but no endpoint uses them yet; endpoints enforce ownership only. The four `intelligence:*` permissions are enforced by the Startup Intelligence Engine routes (see STARTUP_INTELLIGENCE_API.md); the `:own` ones are always combined with a userId scoped query.
+The matrix is `PERMISSION_MATRIX` in `src/lib/auth/rbac.ts` and is tested. Premium currently has no extra permissions (no paid features exist). `analysis:read:any`, `audit:read` and `users:manage` are defined but no endpoint uses them yet; endpoints enforce ownership only. The four `intelligence:*` permissions are enforced by the Startup Intelligence Engine routes (see STARTUP_INTELLIGENCE_API.md); the `:own` ones are always combined with a userId scoped query. The four `risk:*` permissions are enforced by the Predictive Risk Engine routes (see RISK_ENGINE_ARCHITECTURE.md). Every risk query is filtered by `ownerId`. FREE has `risk:read` and `risk:write` with a stricter create rate limit, and no `risk:explain` or `risk:report`.
 
 ## ADRs
 

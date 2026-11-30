@@ -298,7 +298,15 @@ class ObjectSchema<S extends Record<string, Schema<unknown>>> extends Schema<{
   }
 }
 
+/** Accepts any JSON value. For fields validated afterwards by a domain validator. */
+class UnknownSchema extends Schema<unknown> {
+  run(input: unknown): Res<unknown> {
+    return { ok: true, value: input };
+  }
+}
+
 export const z = {
+  unknown: (): UnknownSchema => new UnknownSchema(),
   string: (): StringSchema => new StringSchema(),
   number: (): NumberSchema => new NumberSchema(),
   boolean: (): BooleanSchema => new BooleanSchema(),

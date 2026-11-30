@@ -15,6 +15,14 @@ const envSchema = z.object({
   OPENAI_API_KEY: z.string().min(1).optional(),
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
   LEGACY_PASSWORD_SALT: z.string().min(1).optional(),
+  // Predictive Risk Engine explanation provider. Disabled unless RISK_LLM_PROVIDER is set.
+  RISK_LLM_PROVIDER: z.enum(["none", "openai-compatible"]).optional(),
+  RISK_LLM_API_KEY: z.string().min(1).optional(),
+  RISK_LLM_BASE_URL: z.string().min(1).optional(),
+  RISK_LLM_MODEL: z.string().min(1).optional(),
+  RISK_LLM_ALLOWED_HOSTS: z.string().min(1).optional(),
+  RISK_LLM_TIMEOUT_MS: z.string().min(1).optional(),
+  RISK_LLM_MAX_CONCURRENT: z.string().min(1).optional(),
 });
 
 export type Env = {
@@ -24,6 +32,13 @@ export type Env = {
   OPENAI_API_KEY: string | undefined;
   ANTHROPIC_API_KEY: string | undefined;
   LEGACY_PASSWORD_SALT: string | undefined;
+  RISK_LLM_PROVIDER: "none" | "openai-compatible" | undefined;
+  RISK_LLM_API_KEY: string | undefined;
+  RISK_LLM_BASE_URL: string | undefined;
+  RISK_LLM_MODEL: string | undefined;
+  RISK_LLM_ALLOWED_HOSTS: string | undefined;
+  RISK_LLM_TIMEOUT_MS: string | undefined;
+  RISK_LLM_MAX_CONCURRENT: string | undefined;
 };
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
@@ -45,6 +60,13 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     OPENAI_API_KEY: d.OPENAI_API_KEY,
     ANTHROPIC_API_KEY: d.ANTHROPIC_API_KEY,
     LEGACY_PASSWORD_SALT: d.LEGACY_PASSWORD_SALT,
+    RISK_LLM_PROVIDER: d.RISK_LLM_PROVIDER,
+    RISK_LLM_API_KEY: d.RISK_LLM_API_KEY,
+    RISK_LLM_BASE_URL: d.RISK_LLM_BASE_URL,
+    RISK_LLM_MODEL: d.RISK_LLM_MODEL,
+    RISK_LLM_ALLOWED_HOSTS: d.RISK_LLM_ALLOWED_HOSTS,
+    RISK_LLM_TIMEOUT_MS: d.RISK_LLM_TIMEOUT_MS,
+    RISK_LLM_MAX_CONCURRENT: d.RISK_LLM_MAX_CONCURRENT,
   };
 }
 

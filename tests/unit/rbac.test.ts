@@ -38,3 +38,15 @@ test("authorize: 401 without user, 403 for wrong role, user returned otherwise",
   assert.equal(authorize(free), free);
   assert.equal(authorize(free, ["FREE", "ADMIN"]), free);
 });
+
+test("risk permissions: guest none, free read/write only, paid and admin roles all four", () => {
+  const all = ["risk:read", "risk:write", "risk:explain", "risk:report"] as const;
+  for (const p of all) assert.equal(can("GUEST", p), false);
+  assert.equal(can("FREE", "risk:read"), true);
+  assert.equal(can("FREE", "risk:write"), true);
+  assert.equal(can("FREE", "risk:explain"), false);
+  assert.equal(can("FREE", "risk:report"), false);
+  for (const role of ["PREMIUM", "RESEARCHER", "ADMIN"] as const) for (const p of all) assert.equal(can(role, p), true, `${role} ${p}`);
+  // Admin gets no cross-owner risk permission: there is no risk:read:any.
+  assert.equal((PERMISSIONS as readonly string[]).some((p) => p.startsWith("risk:") && p.endsWith(":any")), false);
+});

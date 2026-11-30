@@ -104,4 +104,12 @@ export const RULES = {
   intelComparisonsWrite: { limit: 30, windowMs: 60 * 1000 },
   intelHistory: { limit: 60, windowMs: 60 * 1000 },
   intelExport: { limit: 20, windowMs: 60 * 1000 },
+  // Predictive Risk Engine (per user, per minute). riskCreateFree is the stricter FREE tier limit.
+  riskCreate: { limit: 10, windowMs: 60 * 1000 },
+  riskCreateFree: { limit: 3, windowMs: 60 * 1000 },
+  riskRead: { limit: 120, windowMs: 60 * 1000 },
+  riskScenario: { limit: 20, windowMs: 60 * 1000 },
+  riskExplain: { limit: 10, windowMs: 60 * 1000 },
+  riskReport: { limit: 10, windowMs: 60 * 1000 },
+  riskSignalWrite: { limit: 60, windowMs: 60 * 1000 },
 } satisfies Record<string, RateLimitRule>;

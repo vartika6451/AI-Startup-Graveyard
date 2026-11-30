@@ -17,14 +17,20 @@ export const PERMISSIONS = [
   "intelligence:match",
   "intelligence:compare:own",
   "intelligence:history:own",
+  "risk:read",
+  "risk:write",
+  "risk:explain",
+  "risk:report",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
+
+const RISK_ALL: readonly Permission[] = ["risk:read", "risk:write", "risk:explain", "risk:report"];
 
 /** Documented in docs/ARCHITECTURE.md. Keep both in sync. */
 export const PERMISSION_MATRIX: Record<Actor, readonly Permission[]> = {
   GUEST: [],
-  FREE: ["startups:read", "analysis:create", "analysis:read:own", "analysis:delete:own", "intelligence:read", "intelligence:match", "intelligence:compare:own", "intelligence:history:own"],
-  PREMIUM: ["startups:read", "analysis:create", "analysis:read:own", "analysis:delete:own", "intelligence:read", "intelligence:match", "intelligence:compare:own", "intelligence:history:own"],
+  FREE: ["startups:read", "analysis:create", "analysis:read:own", "analysis:delete:own", "intelligence:read", "intelligence:match", "intelligence:compare:own", "intelligence:history:own", "risk:read", "risk:write"],
+  PREMIUM: ["startups:read", "analysis:create", "analysis:read:own", "analysis:delete:own", "intelligence:read", "intelligence:match", "intelligence:compare:own", "intelligence:history:own", ...RISK_ALL],
   RESEARCHER: [
     "startups:read",
     "analysis:create",
@@ -32,6 +38,7 @@ export const PERMISSION_MATRIX: Record<Actor, readonly Permission[]> = {
     "analysis:delete:own",
     "analysis:read:any",
     "intelligence:read", "intelligence:match", "intelligence:compare:own", "intelligence:history:own",
+    ...RISK_ALL,
   ],
   ADMIN: [
     "startups:read",
@@ -42,6 +49,7 @@ export const PERMISSION_MATRIX: Record<Actor, readonly Permission[]> = {
     "audit:read",
     "users:manage",
     "intelligence:read", "intelligence:match", "intelligence:compare:own", "intelligence:history:own",
+    ...RISK_ALL,
   ],
 };
 

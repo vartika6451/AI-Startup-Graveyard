@@ -34,6 +34,16 @@ Docs: [audit](docs/STARTUP_INTELLIGENCE_AUDIT.md), [architecture](docs/STARTUP_I
 
 ---
 
+## Predictive Risk Engine (Feature 02)
+
+Dashboard page `/dashboard/risk` and the API under `/api/risk-assessments/**`, `/api/risk-signals/**` and `/api/startups/:id/risks`. Scores an idea from 0 to 100 across eight dimensions (market, product, business model, competition, financial, execution, technology, regulatory), with confidence, completeness, signals, recommendations, historical comparison, what-if scenarios (labelled hypothetical), six dependency-free SVG charts, explanations with citations and a PDF report. The score is a heuristic index, not a probability of failure, and is not calibrated.
+
+**Status: implemented but mostly not compiled or run.** `npm test` passes (290 tests, 284 pass, 6 skipped DB tests). `tsc`, `eslint`, `next build`, `prisma generate`, the migration, the database tests and any browser test have not been run. An optional language model (`RISK_LLM_PROVIDER`) is off by default and never changes a score.
+
+Docs: [report](docs/RISK_ENGINE_REPORT.md), [architecture](docs/RISK_ENGINE_ARCHITECTURE.md), [methodology](docs/RISK_ENGINE_METHODOLOGY.md), [API](docs/RISK_ENGINE_API.md), [security](docs/RISK_ENGINE_SECURITY.md), [testing](docs/RISK_ENGINE_TESTING.md).
+
+---
+
 ## Tech Stack
 
 | Layer | Technology | Why |
