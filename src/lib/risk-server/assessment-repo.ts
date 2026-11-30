@@ -6,6 +6,7 @@
  */
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { resolveConfig } from "../risk/config";
 import type { RiskConfig } from "../risk/config";
 import { buildRoadmap } from "../risk/recommendations";
 import type {
@@ -34,13 +35,29 @@ const evidenceRow = (e: EvidenceRef, origin: "MEASURED" | "INFERRED" | "AI_GENER
   sourceUrl: e.sourceUrl ?? null,
 });
 
+const OPEN_STATUSES: SignalStatus[] = ["NEW", "ACKNOWLEDGED", "INVESTIGATING"];
+
 export function prismaAssessmentRepo(cfg: RiskConfig): RiskAssessmentRepo {
   return {
-    async insert(ownerId, row) {
+    async insert(ownerId, row, signals) {
       const r = row.result;
       const roadmap = buildRoadmap(r, cfg);
-      // One transaction: the assessment, its child rows and the append-only history entry.
-      await prisma.$transaction(async (tx) => {
+      // One transaction: the assessment, its child rows, the append-only history entry and the new signals.
+      return prisma.$transaction(async (tx) => {
+        // Serialize writers for the same owner and idea, so two concurrent assessments cannot both
+        // create the same open signal. The lock is released when the transaction ends.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`risk-signals:${ownerId}:${row.ideaKey}`}))`;
+        const open = await tx.riskSignal.findMany({
+          where: { ownerId, dedupeKey: { startsWith: `${row.ideaKey}|` }, status: { in: OPEN_STATUSES } },
+          select: { dedupeKey: true },
+        });
+        const openKeys = new Set(open.map((s) => s.dedupeKey));
+        const toStore: StoredSignal[] = [];
+        for (const s of signals) {
+          if (openKeys.has(s.dedupeKey)) continue;
+          openKeys.add(s.dedupeKey);
+          toStore.push(s);
+        }
         await tx.riskAssessment.create({
           data: {
             id: row.id,
@@ -93,6 +110,8 @@ export function prismaAssessmentRepo(cfg: RiskConfig): RiskAssessmentRepo {
             createdAt: new Date(row.createdAt),
           },
         });
+        for (const s of toStore) await tx.riskSignal.create({ data: signalData(ownerId, s) });
+        return toStore;
       });
     },
 
@@ -112,9 +131,18 @@ export function prismaAssessmentRepo(cfg: RiskConfig): RiskAssessmentRepo {
   };
 }
 
+/** Stored config snapshot, re-validated. Null when it is missing or no longer valid. */
+function configFrom(v: unknown): RiskConfig | null {
+  try {
+    return v && typeof v === "object" ? resolveConfig(v as Partial<RiskConfig>) : null;
+  } catch {
+    return null;
+  }
+}
+
 function toStored(r: {
   id: string; ownerId: string; startupId: string | null; ideaName: string; ideaKey: string; inputHash: string;
-  methodVersion: string; configVersion: string; inputSnapshot: unknown; resultSnapshot: unknown; historySnapshot: unknown; createdAt: Date;
+  methodVersion: string; configVersion: string; configSnapshot: unknown; inputSnapshot: unknown; resultSnapshot: unknown; historySnapshot: unknown; createdAt: Date;
 }): StoredAssessment {
   return {
     id: r.id,
@@ -128,6 +156,7 @@ function toStored(r: {
     input: r.inputSnapshot as StoredAssessment["input"],
     result: r.resultSnapshot as StoredAssessment["result"],
     history: (r.historySnapshot ?? null) as StoredAssessment["history"],
+    config: configFrom(r.configSnapshot),
     createdAt: r.createdAt.toISOString(),
   };
 }
@@ -153,34 +182,30 @@ const toSignal = (s: SignalRow): StoredSignal => ({
   createdAt: s.detectedAt.toISOString(),
 });
 
-export const prismaSignalRepo: RiskSignalRepo = {
-  async insert(ownerId, row) {
-    await prisma.riskSignal.create({
-      data: {
-        id: row.id,
-        ownerId,
-        assessmentId: row.assessmentId,
-        dimension: row.dimension,
-        code: row.code,
-        severity: row.severity,
-        origin: row.origin,
-        title: row.title.slice(0, 300),
-        dedupeKey: row.dedupeKey,
-        status: row.status,
-        detectedAt: new Date(row.createdAt),
-        evidence: { create: row.evidence.map((e) => evidenceRow(e, row.origin)) },
-      },
-    });
-  },
+const signalData = (ownerId: string, row: StoredSignal) => ({
+  id: row.id,
+  ownerId,
+  assessmentId: row.assessmentId,
+  dimension: row.dimension,
+  code: row.code,
+  severity: row.severity,
+  origin: row.origin,
+  title: row.title.slice(0, 300),
+  dedupeKey: row.dedupeKey,
+  status: row.status,
+  detectedAt: new Date(row.createdAt),
+  evidence: { create: row.evidence.map((e) => evidenceRow(e, row.origin)) },
+});
 
+export const prismaSignalRepo: RiskSignalRepo = {
   async get(ownerId, id) {
     const s = await prisma.riskSignal.findFirst({ where: { id, ownerId }, include: { evidence: true } });
     return s ? toSignal(s as unknown as SignalRow) : null;
   },
 
-  async listByIdea(ownerId, ideaKeyValue) {
+  async listByIdea(ownerId, ideaKeyValue, opts) {
     const rows = await prisma.riskSignal.findMany({
-      where: { ownerId, dedupeKey: { startsWith: `${ideaKeyValue}|` } },
+      where: { ownerId, dedupeKey: { startsWith: `${ideaKeyValue}|` }, ...(opts?.openOnly ? { status: { in: OPEN_STATUSES } } : {}) },
       include: { evidence: true },
       orderBy: [{ detectedAt: "desc" }, { id: "asc" }],
       take: 500,
@@ -206,9 +231,13 @@ export const prismaSignalRepo: RiskSignalRepo = {
 };
 
 export const prismaScenarioRepo: RiskScenarioRepo = {
-  async insert(ownerId, row) {
+  async insert(ownerId, row, cap) {
     const x = row.result;
-    await prisma.riskScenario.create({
+    // Lock per assessment so the count and the write are one step. Released at the end of the transaction.
+    return prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`risk-scenarios:${ownerId}:${row.assessmentId}`}))`;
+      if ((await tx.riskScenario.count({ where: { ownerId, assessmentId: row.assessmentId } })) >= cap) return false;
+      await tx.riskScenario.create({
       data: {
         id: row.id,
         ownerId,
@@ -227,6 +256,8 @@ export const prismaScenarioRepo: RiskScenarioRepo = {
           },
         },
       },
+      });
+      return true;
     });
   },
 
@@ -249,9 +280,5 @@ export const prismaScenarioRepo: RiskScenarioRepo = {
           }]
         : [],
     );
-  },
-
-  countByAssessment(ownerId, assessmentId) {
-    return prisma.riskScenario.count({ where: { ownerId, assessmentId } });
   },
 };

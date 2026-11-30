@@ -15,9 +15,10 @@ import { MemAssessments, MemScenarios, MemSignals, f, noHistoryInput } from "../
 
 test("journey: create -> signals -> status change -> scenario -> explain -> report -> history", async () => {
   let t = 0;
+  const memSignals = new MemSignals();
   const svc = new RiskAssessmentService({
-    assessments: new MemAssessments(),
-    signals: new MemSignals(),
+    assessments: new MemAssessments(memSignals),
+    signals: memSignals,
     scenarios: new MemScenarios(),
     now: () => new Date(Date.UTC(2026, 8, 1, 0, 0, t++)),
   });

@@ -26,7 +26,7 @@ test("risk tables and enums exist with the engine dimensions", { skip }, async (
   await withRollback(async (q) => {
     const t = await q("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'");
     const names = t.rows.map((r) => r.table_name);
-    for (const n of ["riskScoringConfigurations", "riskAssessments", "riskDimensionScores", "riskSignals", "riskEvidence", "riskRecommendations", "riskScenarios", "riskScenarioResults", "riskAssessmentHistory"]) {
+    for (const n of ["riskAssessments", "riskDimensionScores", "riskSignals", "riskEvidence", "riskRecommendations", "riskScenarios", "riskScenarioResults", "riskAssessmentHistory"]) {
       assert.ok(names.includes(n), `missing table ${n}`);
     }
     const e = await q("SELECT enumlabel FROM pg_enum JOIN pg_type ON pg_enum.enumtypid = pg_type.oid WHERE typname = 'RiskDimension' ORDER BY enumsortorder");

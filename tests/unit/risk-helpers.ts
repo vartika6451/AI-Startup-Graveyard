@@ -3,6 +3,7 @@ import type { DataSource } from "../../src/lib/risk/types.ts";
 import type {
   RiskAssessmentRepo, RiskScenarioRepo, RiskSignalRepo, StoredAssessment, StoredScenario, StoredSignal,
 } from "../../src/lib/risk/services/risk-assessment-service.ts";
+import { isOpen } from "../../src/lib/risk/signals.ts";
 import type { SignalStatus } from "../../src/lib/risk/signals.ts";
 
 export function f<T>(value: T, source: DataSource = "USER_PROVIDED"): Field<T> {
@@ -10,10 +11,11 @@ export function f<T>(value: T, source: DataSource = "USER_PROVIDED"): Field<T> {
 }
 
 /**
- * Fully specified input. Hand-computed dimension scores (each of the six history-informed
- * dimensions includes +4 from 4 failed of 10 comparables, 10 * 0.4):
- * MARKET 14, PRODUCT 51, BUSINESS_MODEL 64, COMPETITION 75, FINANCIAL 75, EXECUTION 50,
- * TECHNOLOGY 29, REGULATORY 66. Overall with default weights = 5379 / 100 = 53.8.
+ * Specified input, not every optional field. Dimension scores include +4 from history (4 failed of
+ * 10 comparables, 10 * 0.4) for the six history-informed dimensions, and an UNKNOWN_INPUT share for
+ * every optional field left out: MARKET 34, PRODUCT 57.7, BUSINESS_MODEL 64, COMPETITION 100
+ * (clamped), FINANCIAL 75, EXECUTION 63.3, TECHNOLOGY 54, REGULATORY 94.6.
+ * Overall with default weights = 6687.7 / 100 = 66.9.
  */
 export function fullInput(): RiskInput {
   return {
@@ -41,8 +43,23 @@ export function noHistoryInput(): RiskInput {
 
 export class MemAssessments implements RiskAssessmentRepo {
   rows: StoredAssessment[] = [];
-  async insert(ownerId: string, row: StoredAssessment) {
+  /** Signals are stored with the assessment, as the Prisma repository does in one transaction. */
+  private sink: MemSignals;
+  constructor(sink: MemSignals = new MemSignals()) {
+    this.sink = sink;
+  }
+  async insert(ownerId: string, row: StoredAssessment, signals: StoredSignal[]) {
     this.rows.push({ ...row, ownerId });
+    // Same rule as the Prisma repository: a key that is already open for this owner is not stored again.
+    const open = new Set(this.sink.rows.filter((s) => s.ownerId === ownerId && isOpen(s.status)).map((s) => s.dedupeKey));
+    const stored: StoredSignal[] = [];
+    for (const s of signals) {
+      if (open.has(s.dedupeKey)) continue;
+      open.add(s.dedupeKey);
+      this.sink.rows.push({ ...s, ownerId });
+      stored.push(s);
+    }
+    return stored;
   }
   async get(ownerId: string, id: string) {
     return this.rows.find((r) => r.id === id && r.ownerId === ownerId) ?? null;
@@ -57,14 +74,11 @@ export class MemAssessments implements RiskAssessmentRepo {
 
 export class MemSignals implements RiskSignalRepo {
   rows: StoredSignal[] = [];
-  async insert(ownerId: string, row: StoredSignal) {
-    this.rows.push({ ...row, ownerId });
-  }
   async get(ownerId: string, id: string) {
     return this.rows.find((r) => r.id === id && r.ownerId === ownerId) ?? null;
   }
-  async listByIdea(ownerId: string, key: string) {
-    return this.rows.filter((r) => r.ownerId === ownerId && r.dedupeKey.startsWith(`${key}|`));
+  async listByIdea(ownerId: string, key: string, opts: { openOnly?: boolean } = {}) {
+    return this.rows.filter((r) => r.ownerId === ownerId && r.dedupeKey.startsWith(`${key}|`) && (!opts.openOnly || isOpen(r.status)));
   }
   async listByAssessment(ownerId: string, assessmentId: string) {
     return this.rows.filter((r) => r.ownerId === ownerId && r.assessmentId === assessmentId);
@@ -79,13 +93,12 @@ export class MemSignals implements RiskSignalRepo {
 
 export class MemScenarios implements RiskScenarioRepo {
   rows: StoredScenario[] = [];
-  async insert(ownerId: string, row: StoredScenario) {
+  async insert(ownerId: string, row: StoredScenario, cap: number) {
+    if (this.rows.filter((r) => r.ownerId === ownerId && r.assessmentId === row.assessmentId).length >= cap) return false;
     this.rows.push({ ...row, ownerId });
+    return true;
   }
   async listByAssessment(ownerId: string, assessmentId: string) {
     return this.rows.filter((r) => r.ownerId === ownerId && r.assessmentId === assessmentId);
-  }
-  async countByAssessment(ownerId: string, assessmentId: string) {
-    return (await this.listByAssessment(ownerId, assessmentId)).length;
   }
 }

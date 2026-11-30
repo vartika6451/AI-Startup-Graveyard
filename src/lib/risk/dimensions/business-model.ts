@@ -35,5 +35,5 @@ export function scoreBusinessModel(input: RiskInput, prior: number): DimensionRe
     if (ret < 90) a.mitigate("Investigate churn drivers with exit interviews and cohort analysis.", 2);
   }
   addHistory(a, input);
-  return a.scored();
+  return a.scored(prior);
 }

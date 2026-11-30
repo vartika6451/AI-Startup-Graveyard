@@ -33,6 +33,8 @@ export interface StoredAssessment {
   input: RiskInput;
   result: RiskAssessmentResult;
   history: HistoryAnalysis | null;
+  /** Config the assessment was scored with. Absent on rows stored without a snapshot. */
+  config?: RiskConfig | null;
   createdAt: string;
 }
 
@@ -53,24 +55,32 @@ export interface StoredScenario {
 }
 
 export interface RiskAssessmentRepo {
-  insert(ownerId: string, row: StoredAssessment): Promise<void>;
+  /**
+   * Stores the assessment, its history entry and the given new signals atomically: all or none.
+   * Implementations must serialize concurrent writers for the same owner and idea, drop any
+   * signal whose dedupeKey is already open for that owner, and return the signals actually stored.
+   */
+  insert(ownerId: string, row: StoredAssessment, signals: StoredSignal[]): Promise<StoredSignal[]>;
   get(ownerId: string, id: string): Promise<StoredAssessment | null>;
   list(ownerId: string, opts: { limit: number; ideaKey?: string; startupId?: string }): Promise<StoredAssessment[]>;
 }
 
 export interface RiskSignalRepo {
-  insert(ownerId: string, row: StoredSignal): Promise<void>;
   get(ownerId: string, id: string): Promise<StoredSignal | null>;
-  listByIdea(ownerId: string, ideaKeyValue: string): Promise<StoredSignal[]>;
+  /** Signals whose dedupeKey belongs to the idea. With openOnly, only NEW, ACKNOWLEDGED and INVESTIGATING. */
+  listByIdea(ownerId: string, ideaKeyValue: string, opts?: { openOnly?: boolean }): Promise<StoredSignal[]>;
   listByAssessment(ownerId: string, assessmentId: string): Promise<StoredSignal[]>;
   /** Compare and set. Returns false when the stored status is not `from`. */
   updateStatus(ownerId: string, id: string, from: SignalStatus, to: SignalStatus): Promise<boolean>;
 }
 
 export interface RiskScenarioRepo {
-  insert(ownerId: string, row: StoredScenario): Promise<void>;
+  /**
+   * Stores the scenario unless the assessment already has `cap` of them. The count and the write
+   * must be one atomic step per assessment. Returns false when the cap is reached.
+   */
+  insert(ownerId: string, row: StoredScenario, cap: number): Promise<boolean>;
   listByAssessment(ownerId: string, assessmentId: string): Promise<StoredScenario[]>;
-  countByAssessment(ownerId: string, assessmentId: string): Promise<number>;
 }
 
 export interface RiskServiceDeps {
@@ -133,18 +143,16 @@ export class RiskAssessmentService {
       input,
       result,
       history,
+      config: this.cfg,
       createdAt: this.now(),
     };
-    await this.d.assessments.insert(ownerId, row);
-    const existing = await this.d.signals.listByIdea(ownerId, key);
+    // Open keys are read first so the common case does no wasted work. The repository repeats the
+    // check under a lock inside the write transaction, which is what stops concurrent duplicates.
+    const existing = await this.d.signals.listByIdea(ownerId, key, { openOnly: true });
     const openKeys = new Set(existing.filter((s) => isOpen(s.status)).map((s) => s.dedupeKey));
     const fresh = dedupeSignals(detectSignals(result, key), openKeys);
-    const signals: StoredSignal[] = [];
-    for (const s of fresh) {
-      const stored: StoredSignal = { ...s, id: this.id(), ownerId, assessmentId: row.id, createdAt: this.now() };
-      await this.d.signals.insert(ownerId, stored);
-      signals.push(stored);
-    }
+    const drafts: StoredSignal[] = fresh.map((s) => ({ ...s, id: this.id(), ownerId, assessmentId: row.id, createdAt: this.now() }));
+    const signals = await this.d.assessments.insert(ownerId, row, drafts);
     return { assessment: row, signals, roadmap: buildRoadmap(result, this.cfg) };
   }
 
@@ -166,9 +174,17 @@ export class RiskAssessmentService {
     return rows.find((r) => r.startupId === startupId) ?? null;
   }
 
+  /**
+   * Signals created by this assessment, plus signals from earlier assessments of the same idea that
+   * are still open (a new run does not recreate an open signal, so without this they would vanish
+   * from the newest assessment). Each signal keeps its own assessmentId.
+   */
   async listSignals(ownerId: string, assessmentId: string): Promise<StoredSignal[]> {
-    await this.get(ownerId, assessmentId);
-    return this.d.signals.listByAssessment(ownerId, assessmentId);
+    const a = await this.get(ownerId, assessmentId);
+    const own = await this.d.signals.listByAssessment(ownerId, assessmentId);
+    const carried = (await this.d.signals.listByIdea(ownerId, a.ideaKey, { openOnly: true })).filter((s) => s.assessmentId !== assessmentId && isOpen(s.status));
+    const seen = new Set(own.map((s) => s.id));
+    return [...own, ...carried.filter((s) => !seen.has(s.id))];
   }
 
   async transitionSignal(ownerId: string, signalId: string, to: SignalStatus): Promise<StoredSignal> {
@@ -184,12 +200,12 @@ export class RiskAssessmentService {
   async runScenario(ownerId: string, assessmentId: string, rawSpec: unknown): Promise<StoredScenario> {
     const spec = validateScenario(rawSpec);
     const a = await this.get(ownerId, assessmentId);
-    if ((await this.d.scenarios.countByAssessment(ownerId, assessmentId)) >= MAX_SCENARIOS_PER_ASSESSMENT) {
+    // Rescore with the config the assessment was stored with, so the baseline equals the stored result.
+    const result = simulateScenario(a.input, spec, a.config ?? this.cfg);
+    const row: StoredScenario = { id: this.id(), ownerId, assessmentId, spec, result, createdAt: this.now() };
+    if (!(await this.d.scenarios.insert(ownerId, row, MAX_SCENARIOS_PER_ASSESSMENT))) {
       throw new ServiceError("INVALID", `at most ${MAX_SCENARIOS_PER_ASSESSMENT} scenarios per assessment`);
     }
-    const result = simulateScenario(a.input, spec, this.cfg);
-    const row: StoredScenario = { id: this.id(), ownerId, assessmentId, spec, result, createdAt: this.now() };
-    await this.d.scenarios.insert(ownerId, row);
     return row;
   }
 

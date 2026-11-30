@@ -46,7 +46,7 @@ test("page count is capped and the output says it was truncated", () => {
 });
 
 test("report has the 12 required sections with date, method version, confidence, limitations, hypothetical labels", async () => {
-  const svc = new RiskAssessmentService({ assessments: new MemAssessments(), signals: new MemSignals(), scenarios: new MemScenarios() });
+  const svc = (() => { const signals = new MemSignals(); return new RiskAssessmentService({ assessments: new MemAssessments(signals), signals, scenarios: new MemScenarios() }); })();
   const { assessment, signals, roadmap } = await svc.assess("u1", noHistoryInput());
   const sc = await svc.runScenario("u1", assessment.id, { kind: "FUNDING_CUT", amount: 50 });
   const doc = buildReport({ assessment, signals, scenarios: [sc], roadmap, generatedAt: "2026-09-01T00:00:00.000Z" });

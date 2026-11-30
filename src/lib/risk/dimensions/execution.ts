@@ -48,5 +48,5 @@ export function scoreExecution(input: RiskInput, prior: number): DimensionResult
   const bn = a.use("execution.bottleneckCount", e.bottleneckCount);
   if (bn !== undefined && bn > 0) a.add("BOTTLENECKS", `${bn} known bottlenecks`, bn >= 3 ? 10 : 5);
   addHistory(a, input);
-  return a.scored();
+  return a.scored(prior);
 }

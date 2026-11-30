@@ -37,5 +37,5 @@ export function scoreRegulatory(input: RiskInput, prior: number): DimensionResul
   if (sc !== undefined) a.add("SUPPLY_CHAIN_EXPOSURE", `Supply chain exposure ${Math.round(sc * 100)}%`, 10 * sc);
   const pol = a.use("regulatory.politicalExposure", r.politicalExposure);
   if (pol !== undefined) a.add("POLITICAL_EXPOSURE", `Political exposure ${Math.round(pol * 100)}%`, 10 * pol);
-  return a.scored();
+  return a.scored(prior);
 }

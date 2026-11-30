@@ -29,6 +29,8 @@ Confidence combines the reliability of each input source (MEASURED 1.0, HISTORIC
 
 Unknown never lowers risk. A dimension with no usable input is marked `known: false`, shows "Unavailable" in the UI, and counts in the overall score at the unknown prior (60, never below 50). It lowers confidence and completeness, and the response lists the inputs that would resolve it.
 
+A dimension with some inputs does not treat the rest as safe. Each absent input adds a neutral share of the gap between the prior and the dimension's known baseline (`UNKNOWN_INPUT`, INFERRED), so a partial dimension scores toward the prior and not toward its provided fields alone. Adding an adverse input raises the score. Withholding an input that would have been worse than its neutral share can still lower the score, because the share is an average. This is a known limit. The scoring rule changed in this review pass before any release, so `risk-v1` was not bumped. Any assessment stored by an earlier build was scored with the old rule and should be rerun.
+
 ## Historical comparison
 
 Similar startups come from the Feature 01 matching service. Comparable failed startups add a `HISTORICAL_PATTERN` indicator (INFERRED) to dimensions that are already scored from their own inputs, so history cannot turn an unknown dimension into a known one. Similarity is not causation. Stored facts in the catalogue are mostly unsourced (see [DATA_SOURCES.md](DATA_SOURCES.md)), and the history analysis lists its limitations.

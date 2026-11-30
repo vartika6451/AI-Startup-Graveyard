@@ -16,10 +16,10 @@ test("scenario: FUNDING_CUT by hand (120000 -> 60000, runway 3 months -> 80 poin
   if (r.refused) return;
   assert.equal(r.hypothetical, true);
   assert.ok(r.assumptions.length >= 2);
-  assert.equal(r.scenario.dimensions.find((d) => d.dimension === "FINANCIAL")!.score, 90); // 80 runway + 6 funding dependency + 4 history
-  // overall rises by 15 * (90 - 75) / 100 = 2.25 -> (5379 + 225) / 100 = 56.04 -> 56
-  assert.equal(r.scenario.overallScore, 56);
-  assert.equal(r.baseline.overallScore, 53.8);
+  assert.equal(r.scenario.dimensions.find((d) => d.dimension === "FINANCIAL")!.score, 90); // 80 runway + 6 funding dependency + 4 history (absent optional inputs add 0 once runway is above the prior)
+  // overall rises by 15 * (90 - 75) / 100 = 2.25 -> (6687.7 + 225) / 100 = 69.1
+  assert.equal(r.scenario.overallScore, 69.1);
+  assert.equal(r.baseline.overallScore, 66.9);
   assert.equal(r.delta, 2.2);
 });
 
@@ -45,7 +45,8 @@ test("scenario: CAC increase and competitor entry hand values", () => {
   const cac2 = simulateScenario(fullInput(), { kind: "CAC_INCREASE", amount: 150 }); // 0.8 < 1 -> +30
   if (!cac2.refused) assert.equal(cac2.scenario.dimensions.find((d) => d.dimension === "BUSINESS_MODEL")!.score, 79);
   const comp = simulateScenario(fullInput(), { kind: "COMPETITOR_ENTRY", amount: 6 }); // 11 competitors -> 40
-  if (!comp.refused) assert.equal(comp.scenario.dimensions.find((d) => d.dimension === "COMPETITION")!.score, 90);
+  // the dimension score is clamped at 100 with the unknown-input share, so check the indicator itself
+  if (!comp.refused) assert.equal(comp.scenario.dimensions.find((d) => d.dimension === "COMPETITION")!.indicators.find((i) => i.code === "COMPETITOR_COUNT")!.points, 40);
 });
 
 test("scenario: refuses without required inputs and produces no numbers", () => {
@@ -87,8 +88,8 @@ test("scenario: isolated, input is not mutated and base score unchanged", () => 
 });
 
 function svc(history?: RiskHistoryProvider) {
-  const assessments = new MemAssessments();
   const signals = new MemSignals();
+  const assessments = new MemAssessments(signals);
   const scenarios = new MemScenarios();
   let n = 0;
   let t = 0;

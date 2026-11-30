@@ -26,7 +26,7 @@ Next.js 15 App Router, TypeScript, Prisma 7 with the pg adapter, Tailwind 4. Pur
 
 ## 3. Database models and migrations
 
-Migration `prisma/migrations/20260901000000_risk_engine/migration.sql` (additive: CREATE TYPE, CREATE TABLE, indexes, constraints on new tables only). Models in `prisma/schema.prisma`: `RiskScoringConfiguration`, `RiskAssessment`, `RiskDimensionScore`, `RiskSignal`, `RiskEvidence`, `RiskRecommendation`, `RiskScenario`, `RiskScenarioResult`, `RiskAssessmentHistory`, plus enums `RiskDimension`, `RiskBand`, `RiskSeverity`, `RiskSignalStatus`, `RiskOrigin`, `RiskEvidenceKind`. Every user owned table has `ownerId`. Startup and assessment links use `SET NULL`. The assessment stores input, result, history and config snapshots as JSON. **Not applied to any database and not validated by Prisma.** `tests/unit/risk-migration.test.ts` compares text only. Notes: `prisma/migrations/20260901000000_risk_engine/`.
+Migration `prisma/migrations/20260901000000_risk_engine/migration.sql` (additive: CREATE TYPE, CREATE TABLE, indexes, constraints on new tables only). Models in `prisma/schema.prisma`: `RiskAssessment`, `RiskDimensionScore`, `RiskSignal`, `RiskEvidence`, `RiskRecommendation`, `RiskScenario`, `RiskScenarioResult`, `RiskAssessmentHistory`, plus enums `RiskDimension`, `RiskBand`, `RiskSeverity`, `RiskSignalStatus`, `RiskOrigin`, `RiskEvidenceKind`. Every user owned table has `ownerId`. Startup and assessment links use `SET NULL`. The assessment stores input, result, history and config snapshots as JSON. **Not applied to any database and not validated by Prisma.** `tests/unit/risk-migration.test.ts` compares text only. Notes: `prisma/migrations/20260901000000_risk_engine/`.
 
 ## 4. API routes
 
@@ -77,7 +77,7 @@ No scanner was run, so this lists design level hazards and how the code handles 
 - CSRF, rate limits, body size, scenario cap: implemented and tested statically or in memory.
 - Prompt injection and SSRF in the optional LLM path: sanitiser, allowlist, https only, private hosts rejected, citation checks.
 - PDF injection: escaping and fixed file name.
-- Unknown data treated as safe: fixed by the missing data rule (unknown counts at a prior of 60).
+- Unknown data treated as safe: fixed by the missing data rule (unknown counts at a prior of 60, and absent inputs inside a partly filled dimension add a neutral share, see the methodology).
 - Early dimension mismatch: commit `0e412b8` aligned dimensions and weights with the required eight.
 - Dashboard: the client mirrors the signal transition table because `src/lib/risk/signals.ts` imports `node:crypto`. A static test fails if a UI file imports a node or server module.
 
@@ -88,7 +88,7 @@ Open: no dependency audit, in memory rate limiting per instance, no penetration 
 Run in the sandbox with `npm test` at the end of FEAT-004:
 
 ```
-tests 276, pass 270, fail 0, skipped 6
+tests 290, pass 284, fail 0, skipped 6
 ```
 
 The 6 skipped tests need `TEST_DATABASE_URL`. Before the risk engine the baseline was 165 tests with 161 pass and 4 skipped. Per file counts are in [RISK_ENGINE_TESTING.md](RISK_ENGINE_TESTING.md). UI tests are static text checks. The journey test uses in memory repositories. Nothing was executed against HTTP, a database or a browser.

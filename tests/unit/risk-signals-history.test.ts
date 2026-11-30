@@ -26,7 +26,7 @@ test("signals: detected from indicators with evidence, unknowns get INSUFFICIENT
   assert.ok(sigs.every((s) => s.status === "NEW" && s.evidence.length > 0 && s.dedupeKey.startsWith(`${key}|`)));
   assert.ok(!sigs.some((s) => s.code === "BASE"));
   const comp = sigs.find((s) => s.code === "COMPETITOR_COUNT")!;
-  assert.equal(comp.severity, "HIGH"); // competition dimension score 65
+  assert.equal(comp.severity, "CRITICAL"); // competition dimension score 100 (clamped)
   const empty = detectSignals(scoreInput({ ideaName: "x", ideaText: "y" }), key);
   assert.equal(empty.length, 8);
   assert.ok(empty.every((s) => s.code === "INSUFFICIENT_DATA" && s.severity === "MEDIUM"));

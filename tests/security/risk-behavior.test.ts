@@ -20,7 +20,7 @@ import { makeUser } from "../unit/helpers.ts";
 const status = (e: unknown) => (e instanceof ApiError ? e.status : -1);
 const newSvc = () => {
   const signals = new MemSignals();
-  return { signals, svc: new RiskAssessmentService({ assessments: new MemAssessments(), signals, scenarios: new MemScenarios() }) };
+  return { signals, svc: new RiskAssessmentService({ assessments: new MemAssessments(signals), signals, scenarios: new MemScenarios() }) };
 };
 
 test("unauthenticated is 401, guest and FREE lack explain and report, admin gets no cross-owner read", () => {

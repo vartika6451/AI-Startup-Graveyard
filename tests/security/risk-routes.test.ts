@@ -122,14 +122,17 @@ test("report route sends a fixed file name, nosniff and no-store", () => {
 
 test("every Prisma read, update and count in the risk adapters is scoped by ownerId", () => {
   const text = read("src/lib/risk-server/assessment-repo.ts");
-  const calls = [...text.matchAll(/prisma\.risk\w+\.(findFirst|findMany|updateMany|count|deleteMany)\(/g)];
+  const calls = [...text.matchAll(/(?:prisma|tx)\.risk\w+\.(findFirst|findMany|updateMany|count|deleteMany)\(/g)];
   assert.ok(calls.length >= 8);
   for (const m of calls) {
     const rest = text.slice(m.index!, m.index! + 220);
     assert.ok(/where: \{[^\n]*ownerId/.test(rest), `unscoped query: ${rest.split("\n").slice(0, 3).join(" ")}`);
   }
   assert.equal(/\.(findUnique|update|delete)\(/.test(text), false, "single-row update/delete by id alone is not owner scoped");
-  assert.equal(/\$queryRaw|\$executeRaw/.test(text), false);
+  // The only raw SQL is a parameterized advisory lock taken as a tagged template. No string-built or unsafe raw calls.
+  assert.equal(/\$queryRaw|\$executeRawUnsafe|\$queryRawUnsafe/.test(text), false);
+  const raws = [...text.matchAll(/\$executeRaw`([^`]*)/g)].map((m) => m[1]);
+  assert.ok(raws.length > 0 && raws.every((r) => r.startsWith("SELECT pg_advisory_xact_lock(hashtext(")), "unexpected raw SQL");
 });
 
 test("pure risk code never imports Prisma, the DB or the server composition roots", () => {

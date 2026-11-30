@@ -11,6 +11,7 @@ import type { LlmProvider } from "../risk/explain/provider";
 import { RiskAssessmentService } from "../risk/services/risk-assessment-service";
 import { catalogRepo, evidenceService, matchingService, outcomeService } from "../intelligence-server";
 import { prisma } from "@/lib/db";
+import { getEnv } from "../env";
 import { prismaAssessmentRepo, prismaScenarioRepo, prismaSignalRepo } from "./assessment-repo";
 import { featureOneHistoryProvider } from "./history-provider";
 
@@ -32,12 +33,21 @@ export function riskService(userId: string): RiskAssessmentService {
   });
 }
 
-const MAX_CONCURRENT_LLM = 2;
-const gate = new ConcurrencyGate(MAX_CONCURRENT_LLM);
+const DEFAULT_MAX_CONCURRENT_LLM = 2;
+
+/** RISK_LLM_MAX_CONCURRENT as an integer from 1 to 8, else the default. Not a secret, read through env.ts. */
+export function maxConcurrentLlm(raw: string | undefined): number {
+  const n = Number(raw);
+  return raw !== undefined && Number.isInteger(n) && n >= 1 && n <= 8 ? n : DEFAULT_MAX_CONCURRENT_LLM;
+}
+
+let gate: ConcurrencyGate | undefined;
 let baseLlm: LlmProvider | undefined;
 
 export function explanationService(userId: string): ExplanationService {
-  if (!baseLlm) baseLlm = llmProviderFromEnv(process.env);
+  const env = getEnv();
+  if (!baseLlm) baseLlm = llmProviderFromEnv(env);
+  if (!gate) gate = new ConcurrencyGate(maxConcurrentLlm(env.RISK_LLM_MAX_CONCURRENT));
   const base = baseLlm;
   const guarded = new GuardedLlmProvider(base, {
     gate,

@@ -32,9 +32,8 @@ All tables are additive (new migration, no change to existing tables). Every use
 | `RiskScenario` | A user "what if" with bounded input overrides. | `id`, `assessmentId`, `userId`, `name`, `overrides` (JSON, schema validated) |
 | `RiskScenarioResult` | Result of re-scoring a scenario. | `scenarioId`, `overallScore`, `band`, `delta`, `dimensionScores` (JSON) |
 | `RiskAssessmentHistory` | Append-only trail for trend views. | `userId`, `assessmentId`, `inputHash`, `overallScore`, `band`, `createdAt` |
-| `RiskScoringConfiguration` | Versioned weights and thresholds. | `version`, `weights` (JSON), `thresholds` (JSON), `active`, `createdAt` |
 
-Indexes: `(userId, createdAt desc)` on `RiskAssessment` and `RiskAssessmentHistory`, `(assessmentId)` on child tables, unique `(version)` on `RiskScoringConfiguration`. Child rows cascade on delete from `RiskAssessment`. Only one configuration may be active, enforced in the service layer. Configuration is written by server operators, not by request input.
+Indexes: `(userId, createdAt desc)` on `RiskAssessment` and `RiskAssessmentHistory`, `(assessmentId)` on child tables. Child rows cascade on delete from `RiskAssessment`. Configuration is code (`src/lib/risk/config.ts`), set by the server, and each assessment stores a snapshot of the config it was scored with (`configSnapshot`). A scenario rescoring uses that snapshot. There is no configuration table: an earlier draft had one that nothing read or wrote, so it was removed from the schema and the migration.
 
 ## 3. Scoring methodology v1
 
@@ -53,7 +52,7 @@ The score is a **heuristic risk index** from 0 to 100, where higher means more r
 | G | Technology (`TECHNOLOGY`) | 8 | Maturity, infrastructure scalability, vendor dependency, tech debt, data security and privacy exposure, AI model dependency, IP concerns, obsolescence. |
 | H | Regulatory and external (`REGULATORY`) | 7 | Industry regulation, data protection, licensing, geography, macroeconomic, supply chain and political exposure. |
 
-Weights sum to 100. They are server configuration (`RiskScoringConfiguration`), validated at load: every weight finite and non-negative, sum within a small tolerance of 100. Request bodies cannot set weights or thresholds.
+Weights sum to 100. They are server configuration (`resolveConfig`), validated at load: every weight finite and non-negative, sum within a small tolerance of 100. Request bodies cannot set weights or thresholds.
 
 Each dimension returns a score from 0 to 100 or null, a category (the band of the score, null when unscored), supporting evidence, warning signals, confidence, data completeness (share of the inputs the dimension looks at that were provided), and mitigation.
 
@@ -88,6 +87,8 @@ Unknown never lowers risk. When a dimension has no usable input:
 2. It still counts at full weight in the overall score, so ignorance cannot make an idea look safer.
 3. It lowers `confidence` and `completeness`. `completeness` is the weight share of known dimensions. `confidence` is completeness scaled by the quality of the evidence behind the known dimensions.
 4. The report lists each unknown dimension and what input would resolve it.
+
+**Partial input inside a scored dimension.** A dimension that has some inputs but not all treats each absent expected input as unknown, not as benign. `Acc.scored(prior)` adds one `UNKNOWN_INPUT` indicator (INFERRED) worth `absent * (prior - known) / expected` points, where `known` is the dimension's `BASE` or `RUNWAY` points and `expected` is the number of inputs the dimension reads. A dimension that has only its baseline therefore lands on the prior, and each input the user supplies replaces its neutral share with its real points. Supplying an adverse input raises the score. Supplying a favourable one lowers it, which is real information. Limit: the neutral share is an average, so withholding an input that would have scored above its share (for example a very adverse one) can still lower the score. The share is 0 once the known points already exceed the prior (a runway under 6 months). `UNKNOWN_INPUT` never becomes a signal, and the dimension's `dataCompleteness` and `confidence` fall as before. The overall result can exceed the prior when known adverse inputs are combined with unknown ones.
 
 ### 3.5 Measured versus AI-generated labelling
 
@@ -166,4 +167,6 @@ Explanation: `src/lib/risk/explain/`. Question allowlist plus bounded free text,
 
 Report: `src/lib/risk/report/`. A hand-built PDF 1.4 writer (text only, escaped, capped at 40 pages and 1 MB) and 12 sections.
 
-Known limits: stated failure reasons are not passed from Feature 01 to the history analysis (they carry no source id in the current schema). The in-memory rate limiter is per process. The explain route runs one model call per request, bounded by a two-call concurrency gate.
+Known limits: stated failure reasons are not passed from Feature 01 to the history analysis (they carry no source id in the current schema), and Feature 01 exposes no conflicting-outcome flag, so `featureOneHistoryProvider` never sets `failureReasons` or `conflictingOutcome`. The `SHUT_DOWN_REASON` pattern and the conflict limitation in `src/lib/risk/history.ts` are exercised only by unit tests with handmade matches and cannot occur in production until Feature 01 supplies sourced reasons and conflict data. Only the `SHUT_DOWN_CASE` pattern is produced in production. The in-memory rate limiter is per process. The explain route runs one model call per request, bounded by a concurrency gate (`RISK_LLM_MAX_CONCURRENT`, default 2). The LLM URL check is by hostname only, so a public DNS name that resolves to a private address is not caught. Use `RISK_LLM_ALLOWED_HOSTS` and an operator-controlled endpoint.
+
+Write atomicity: `RiskAssessmentRepo.insert` stores the assessment, its history entry and its new signals in one transaction. It takes a per owner and idea advisory lock (`pg_advisory_xact_lock`), re-reads the open signal keys inside the transaction and drops duplicates, so concurrent assessments of one idea cannot create duplicate open signals. `RiskScenarioRepo.insert` takes a per assessment lock and checks the 20 scenario cap in the same transaction. Open signals are read with a status filter, not through a capped list. Because an open signal is not recreated by a later run, `listSignals` returns the signals of the assessment plus still-open signals of the same idea from earlier assessments, each with its own `assessmentId`. These adapters were never compiled or run against Postgres.

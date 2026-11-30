@@ -9,7 +9,7 @@ All routes need a session cookie. Responses are `Cache-Control: private, no-stor
 | GET `/api/risk-assessments?page&pageSize&startupId` | risk:read | riskRead 120 | List own assessments, newest first (pageSize up to 20, page up to 5). |
 | POST `/api/risk-assessments` | risk:write | riskCreate 10, FREE role riskCreateFree 3 | Score an idea. Body `{ "input": RiskInput, "startupId"?: uuid }`. Returns 201 `{ assessment, signals }`. |
 | GET `/api/risk-assessments/:id` | risk:read | riskRead | One assessment with result, history analysis and roadmap. |
-| GET `/api/risk-assessments/:id/signals` | risk:read | riskRead | Signals of the assessment. |
+| GET `/api/risk-assessments/:id/signals` | risk:read | riskRead | Signals of the assessment, plus still-open signals of earlier assessments of the same idea (each keeps its own `assessmentId`). |
 | GET `/api/risk-assessments/:id/history?limit` | risk:read | riskRead | Score trend over assessments of the same idea (limit 1 to 50). Not a forecast. |
 | GET `/api/risk-assessments/:id/scenarios` | risk:read | riskRead | Stored what-if runs. |
 | POST `/api/risk-assessments/:id/scenarios` | risk:write | riskScenario 20 | Run a what-if. Body `{ "kind", "amount" }`. At most 20 per assessment. The stored assessment is unchanged. |

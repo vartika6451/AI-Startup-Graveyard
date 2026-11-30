@@ -62,5 +62,5 @@ export function scoreFinancial(input: RiskInput, prior: number): DimensionResult
   const ltv = a.use("financial.ltv", f?.ltv);
   if (cac !== undefined && ltv !== undefined && ltv < cac) a.add("LTV_BELOW_CAC", `LTV ${ltv} is below CAC ${cac}`, 10);
   addHistory(a, input);
-  return a.scored();
+  return a.scored(prior);
 }

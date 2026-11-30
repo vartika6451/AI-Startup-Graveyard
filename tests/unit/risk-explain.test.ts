@@ -13,7 +13,7 @@ import { RiskAssessmentService } from "../../src/lib/risk/services/risk-assessme
 import { MemAssessments, MemScenarios, MemSignals, noHistoryInput } from "./risk-helpers.ts";
 
 async function seed() {
-  const svc = new RiskAssessmentService({ assessments: new MemAssessments(), signals: new MemSignals(), scenarios: new MemScenarios() });
+  const svc = (() => { const signals = new MemSignals(); return new RiskAssessmentService({ assessments: new MemAssessments(signals), signals, scenarios: new MemScenarios() }); })();
   const input = noHistoryInput();
   const r = await svc.assess("u1", input);
   return r;

@@ -54,5 +54,5 @@ export function scoreMarket(input: RiskInput, prior: number): DimensionResult {
   const win = a.use("market.timingWindowMonths", m.timingWindowMonths);
   if (win !== undefined) a.add("TIMING_WINDOW", `Market window closes in ${win} months`, win < 12 ? 15 : win < 24 ? 5 : 0);
   addHistory(a, input);
-  return a.scored();
+  return a.scored(prior);
 }

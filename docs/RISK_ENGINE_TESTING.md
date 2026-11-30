@@ -4,7 +4,7 @@ Command: `npm test` (`node --experimental-strip-types --test "tests/**/*.test.ts
 
 ## Result of the last run (FEAT-004, sandbox)
 
-276 tests, 270 pass, 0 fail, 6 skipped. The 6 skips are database tests that need `TEST_DATABASE_URL` (no Postgres in the sandbox). Baseline before the risk engine was 165 tests with 161 pass and 4 skipped.
+290 tests, 284 pass, 0 fail, 6 skipped. The 6 skips are database tests that need `TEST_DATABASE_URL` (no Postgres in the sandbox). Baseline before the risk engine was 165 tests with 161 pass and 4 skipped.
 
 ## Risk test files
 
@@ -14,6 +14,7 @@ Command: `npm test` (`node --experimental-strip-types --test "tests/**/*.test.ts
 | `tests/unit/risk-signals-history.test.ts` | 11 | Signal detection, de-duplication, transitions, history analysis, trend. |
 | `tests/unit/risk-scenarios-service.test.ts` | 12 | Scenario bounds, refusal, assessment service with in memory repos. |
 | `tests/unit/risk-explain.test.ts` | 10 | Question allowlist, sanitiser, citation checks, template fallback, provider guards. |
+| `tests/unit/risk-review-fixes.test.ts` | 14 | Partial input handling (adding or omitting fields), atomic assessment write, concurrent dedupe, carried open signals, scenario baseline config, scenario cap under concurrency, owner scoping on the repository contract, LLM env keys. |
 | `tests/unit/risk-pdf.test.ts` | 5 | PDF structure and escaping. |
 | `tests/unit/risk-migration.test.ts` | 6 | Migration is additive and matches the Prisma models (text comparison). |
 | `tests/unit/risk-chart-geometry.test.ts` | 10 | Radar points, trend scaling, empty and single point data, bars, bands, timeline. |
@@ -27,6 +28,7 @@ Command: `npm test` (`node --experimental-strip-types --test "tests/**/*.test.ts
 
 - The UI tests are static text checks. No React component was rendered.
 - There is no real browser end to end test. Playwright is not installed and no browser exists in the sandbox. The journey test exercises services, not HTTP or the UI.
+- The Prisma adapters (`src/lib/risk-server/*`) are not executed by any test. Owner scoping and atomicity are tested on the in-memory repositories that implement the same interfaces, and the adapters get a source-text check. The advisory locks and transactions have never run against Postgres.
 - The migration test compares text. The SQL was never applied.
 - `tsc`, `eslint`, `next build` and `prisma generate` were not run, so type errors in routes, adapters and React files are possible.
 

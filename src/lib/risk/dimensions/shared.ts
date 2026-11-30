@@ -36,10 +36,28 @@ export class Acc {
     return round(clamp(this.indicators.reduce((a, i) => a + i.points, 0)), 1);
   }
 
-  scored(): DimensionResult {
-    const score = this.total();
+  /**
+   * Missing optional inputs are unknown, not benign. Each absent expected input adds an UNKNOWN_INPUT
+   * indicator worth an equal share of the gap between the unknown prior and the known baseline
+   * (BASE or RUNWAY points), so a dimension with nothing but its baseline lands on the prior and
+   * a partial dimension is never scored as if the missing inputs were favourable. A supplied input
+   * can still lower the score when it is better than the neutral share, which is real information.
+   * Limit: withholding an input that would have scored above its neutral share can still lower the
+   * score, because the neutral share is an average and not each input's worst case.
+   */
+  scored(prior: number): DimensionResult {
     const expected = this.used.length;
     const present = this.used.filter((f) => f !== undefined).length;
+    const absent = expected - present;
+    const known = this.indicators.filter((i) => i.code === "BASE" || i.code === "RUNWAY").reduce((x, i) => x + i.points, 0);
+    if (absent > 0 && expected > 0) {
+      const share = Math.max(0, prior - known) / expected;
+      const uplift = share * absent;
+      if (uplift > 0) {
+        this.indicators.push({ code: "UNKNOWN_INPUT", label: `${absent} of ${expected} inputs not provided, counted as unknown (neutral prior share), not as safe`, points: uplift, origin: "INFERRED" });
+      }
+    }
+    const score = this.total();
     return {
       dimension: this.dimension,
       score,

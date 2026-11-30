@@ -20,6 +20,9 @@ const envSchema = z.object({
   RISK_LLM_API_KEY: z.string().min(1).optional(),
   RISK_LLM_BASE_URL: z.string().min(1).optional(),
   RISK_LLM_MODEL: z.string().min(1).optional(),
+  RISK_LLM_ALLOWED_HOSTS: z.string().min(1).optional(),
+  RISK_LLM_TIMEOUT_MS: z.string().min(1).optional(),
+  RISK_LLM_MAX_CONCURRENT: z.string().min(1).optional(),
 });
 
 export type Env = {
@@ -33,6 +36,9 @@ export type Env = {
   RISK_LLM_API_KEY: string | undefined;
   RISK_LLM_BASE_URL: string | undefined;
   RISK_LLM_MODEL: string | undefined;
+  RISK_LLM_ALLOWED_HOSTS: string | undefined;
+  RISK_LLM_TIMEOUT_MS: string | undefined;
+  RISK_LLM_MAX_CONCURRENT: string | undefined;
 };
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
@@ -58,6 +64,9 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     RISK_LLM_API_KEY: d.RISK_LLM_API_KEY,
     RISK_LLM_BASE_URL: d.RISK_LLM_BASE_URL,
     RISK_LLM_MODEL: d.RISK_LLM_MODEL,
+    RISK_LLM_ALLOWED_HOSTS: d.RISK_LLM_ALLOWED_HOSTS,
+    RISK_LLM_TIMEOUT_MS: d.RISK_LLM_TIMEOUT_MS,
+    RISK_LLM_MAX_CONCURRENT: d.RISK_LLM_MAX_CONCURRENT,
   };
 }
 

@@ -40,14 +40,14 @@ test("every dimension result carries score, category, evidence, warnings, confid
 
 test("per-dimension scores match hand computed values", () => {
   const r = scoreInput(fullInput());
-  const expected = { MARKET: 14, PRODUCT: 51, BUSINESS_MODEL: 64, COMPETITION: 75, FINANCIAL: 75, EXECUTION: 50, TECHNOLOGY: 29, REGULATORY: 66 };
+  const expected = { MARKET: 34, PRODUCT: 57.7, BUSINESS_MODEL: 64, COMPETITION: 100, FINANCIAL: 75, EXECUTION: 63.3, TECHNOLOGY: 54, REGULATORY: 94.6 };
   for (const [d, s] of Object.entries(expected)) assert.equal(byDim(r, d).score, s, d);
 });
 
-test("overall equals sum(score*weight)/sum(weight), hand computed 53.8", () => {
+test("overall equals sum(score*weight)/sum(weight), hand computed 66.9", () => {
   const r = scoreInput(fullInput());
-  assert.equal(r.overallScore, 53.8);
-  assert.equal(r.band, "MODERATE");
+  assert.equal(r.overallScore, 66.9); // (34+57.7+64+100+75)*15 + 63.3*10 + 54*8 + 94.6*7 = 6687.7 / 100
+  assert.equal(r.band, "HIGH");
   assert.equal(r.completeness, 1);
   assert.equal(r.algorithmVersion, "risk-v1");
   assert.equal(r.configVersion, "risk-v1");
@@ -60,7 +60,7 @@ test("custom weights change the result", () => {
   w.MARKET = 50;
   const cfg = resolveConfig({ weights: w, version: "custom-1" });
   const r = scoreInput(fullInput(), cfg);
-  assert.equal(r.overallScore, 44.5); // (50*75 + 50*14) / 100
+  assert.equal(r.overallScore, 54.5); // (50*75 + 50*34) / 100
   assert.equal(r.configVersion, "custom-1");
 });
 
@@ -116,7 +116,8 @@ test("missing data raises risk when the known value was low risk", () => {
   const safe = noHistoryInput();
   safe.financial = { cashOnHand: f(600000), monthlyBurn: f(20000) }; // 30 months runway
   const withData = scoreInput(safe);
-  assert.equal(byDim(withData, "FINANCIAL").score, 10);
+  // 10 runway + 8 of 10 inputs absent at (60 - 10) / 10 = 5 each
+  assert.equal(byDim(withData, "FINANCIAL").score, 50);
   delete safe.financial;
   const without = scoreInput(safe);
   assert.ok(without.overallScore > withData.overallScore);
@@ -131,8 +132,9 @@ test("runway rules", () => {
   };
   assert.equal(run(20000, 10000), 95); // 2 months
   assert.equal(run(50000, 10000), 80); // 5 months
-  assert.equal(run(120000, 10000), 35); // 12 months
-  assert.equal(run(10000, 5000, 5000), 10); // revenue covers burn
+  // 12 months = 35 points, plus 7 absent optional inputs at (60 - 35) / 10 = 2.5 each
+  assert.equal(run(120000, 10000), 52.5);
+  assert.equal(run(10000, 5000, 5000), 45); // revenue covers burn: 10 + 7 * 5
 });
 
 test("history is not a dimension: no comparables adds nothing, and history never makes an unknown dimension known", () => {
@@ -146,9 +148,14 @@ test("history is not a dimension: no comparables adds nothing, and history never
   const m = byDim(scoreInput(j), "MARKET");
   assert.equal(m.score, null);
   assert.equal(m.effectiveScore, 60);
-  // history raises six dimensions by 10 * failed share (0.4) and leaves technology and regulatory alone
+  // history raises six dimensions by 10 * failed share (0.4), or less where the 100 clamp applies,
+  // and leaves technology and regulatory alone
   const withHist = scoreInput(fullInput());
-  for (const d of ["MARKET", "PRODUCT", "BUSINESS_MODEL", "COMPETITION", "FINANCIAL", "EXECUTION"]) assert.equal(byDim(withHist, d).score! - byDim(base, d).score!, 4, d);
+  for (const d of ["MARKET", "PRODUCT", "BUSINESS_MODEL", "COMPETITION", "FINANCIAL", "EXECUTION"]) {
+    const diff = Math.round((byDim(withHist, d).score! - byDim(base, d).score!) * 10) / 10;
+    if (byDim(withHist, d).score === 100) assert.ok(diff > 0 && diff <= 4, d);
+    else assert.equal(diff, 4, d);
+  }
   for (const d of ["TECHNOLOGY", "REGULATORY"]) assert.equal(byDim(withHist, d).score, byDim(base, d).score, d);
   assert.ok(byDim(withHist, "MARKET").indicators.some((x) => x.code === "HISTORICAL_PATTERN" && x.origin === "INFERRED"));
 });
@@ -173,16 +180,18 @@ test("new dimensions: market, product and technology hand values", () => {
     ideaName: "x",
     ideaText: "y",
     market: { stage: f("DECLINING"), marketGrowthPct: f(-5), validatedDemand: f(false) }, // 20 + 45 + 15 + 25 = 105 -> 100
-    product: { pmfEvidence: f("NONE"), differentiation: f(0), immatureTechDependence: f(true) }, // 20 + 25 + 20 + 10 = 75
-    technology: { maturity: f("EXPERIMENTAL"), aiModelDependency: f(1), ipConcern: f(true) }, // 20 + 30 + 12 + 10 = 72
+    // 20 + 25 + 20 + 10 = 75, plus 3 of 6 inputs absent at (60 - 20) / 6 each = 20, so 95
+    product: { pmfEvidence: f("NONE"), differentiation: f(0), immatureTechDependence: f(true) },
+    // 20 + 30 + 12 + 10 = 72, plus 5 of 8 inputs absent at (60 - 20) / 8 each = 25, so 97
+    technology: { maturity: f("EXPERIMENTAL"), aiModelDependency: f(1), ipConcern: f(true) },
   });
   assert.equal(byDim(r, "MARKET").score, 100);
-  assert.equal(byDim(r, "PRODUCT").score, 75);
-  assert.equal(byDim(r, "TECHNOLOGY").score, 72);
+  assert.equal(byDim(r, "PRODUCT").score, 95);
+  assert.equal(byDim(r, "TECHNOLOGY").score, 97);
   assert.equal(byDim(r, "MARKET").category, "CRITICAL");
-  assert.equal(byDim(r, "TECHNOLOGY").category, "HIGH");
+  assert.equal(byDim(r, "TECHNOLOGY").category, "CRITICAL");
   assert.ok(byDim(r, "MARKET").warnings.some((w) => /shrinking/.test(w)));
-  // partial input lowers data completeness, never the score
+  // partial input lowers data completeness and raises the score toward the prior, never lowers it
   assert.ok(byDim(r, "PRODUCT").dataCompleteness < 1);
   assert.ok(byDim(r, "PRODUCT").missingInputs.includes("product.valueClarity"));
 });

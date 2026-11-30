@@ -5,8 +5,13 @@
  * size cap and redirects refused. The API key is never logged or put in error messages.
  *
  * Env: RISK_LLM_PROVIDER (none | openai-compatible), RISK_LLM_BASE_URL, RISK_LLM_API_KEY,
- * RISK_LLM_MODEL, RISK_LLM_ALLOWED_HOSTS, RISK_LLM_TIMEOUT_MS, RISK_LLM_MAX_CONCURRENT.
- * Enabling it sends assessment text to the configured third party.
+ * RISK_LLM_MODEL, RISK_LLM_ALLOWED_HOSTS, RISK_LLM_TIMEOUT_MS. All are read through src/lib/env.ts
+ * by the composition root. RISK_LLM_MAX_CONCURRENT (default 2, 1 to 8) sizes the gate there.
+ * Enabling it sends the engine output (scores, indicators, signals), the stored evidence notes and
+ * sources of a linked startup, and the user's question (free text up to 500 characters) to the
+ * configured third party. The idea name and idea text are not sent. The URL check is by hostname
+ * only: a public DNS name that resolves to a private address is not detected, so use
+ * RISK_LLM_ALLOWED_HOSTS and an operator-controlled endpoint.
  */
 import { ConcurrencyGate } from "../../intelligence/guarded-provider.ts";
 import { checkPublicHttpsUrl } from "../../intelligence/url-safety.ts";

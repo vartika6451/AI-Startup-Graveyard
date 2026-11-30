@@ -47,5 +47,5 @@ export function scoreCompetition(input: RiskInput, prior: number): DimensionResu
   const ent = a.use("competition.newEntrantsPerYear", c.newEntrantsPerYear);
   if (ent !== undefined && ent > 0) a.add("NEW_ENTRANTS", `${ent} new entrants a year`, ent >= 3 ? 8 : 4);
   addHistory(a, input);
-  return a.scored();
+  return a.scored(prior);
 }

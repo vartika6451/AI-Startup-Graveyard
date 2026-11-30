@@ -84,7 +84,7 @@ export function detectSignals(result: RiskAssessmentResult, key: string): Signal
       continue;
     }
     for (const i of d.indicators) {
-      if (i.points < SIGNAL_MIN_POINTS || i.code === "BASE") continue;
+      if (i.points < SIGNAL_MIN_POINTS || i.code === "BASE" || i.code === "UNKNOWN_INPUT") continue;
       out.push({
         dedupeKey: dedupeKeyFor(key, d.dimension, i.code),
         dimension: d.dimension,

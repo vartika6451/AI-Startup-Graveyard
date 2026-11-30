@@ -41,5 +41,5 @@ export function scoreProduct(input: RiskInput, prior: number): DimensionResult {
     a.warnings.push("The product depends on technology that is not yet mature.");
   }
   addHistory(a, input);
-  return a.scored();
+  return a.scored(prior);
 }

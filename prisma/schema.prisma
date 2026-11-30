@@ -398,18 +398,6 @@ enum RiskEvidenceKind {
   HISTORICAL
 }
 
-model RiskScoringConfiguration {
-  id            String   @id @default(uuid())
-  version       String   @unique
-  weights       Json
-  thresholds    Json
-  unknownPrior  Float
-  active        Boolean  @default(false)
-  createdAt     DateTime @default(now())
-
-  @@map("riskScoringConfigurations")
-}
-
 model RiskAssessment {
   id              String    @id @default(uuid())
   ownerId         String

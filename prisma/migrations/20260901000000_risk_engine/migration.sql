@@ -11,17 +11,6 @@ DO $$ BEGIN CREATE TYPE "RiskOrigin" AS ENUM ('MEASURED', 'INFERRED', 'AI_GENERA
 DO $$ BEGIN CREATE TYPE "RiskEvidenceKind" AS ENUM ('MEASURED', 'USER_PROVIDED', 'AI_GENERATED', 'HISTORICAL'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 -- CreateTable
-CREATE TABLE IF NOT EXISTS "riskScoringConfigurations" (
-    "id" TEXT NOT NULL,
-    "version" TEXT NOT NULL,
-    "weights" JSONB NOT NULL,
-    "thresholds" JSONB NOT NULL,
-    "unknownPrior" DOUBLE PRECISION NOT NULL,
-    "active" BOOLEAN NOT NULL DEFAULT false,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT "riskScoringConfigurations_pkey" PRIMARY KEY ("id")
-);
-
 CREATE TABLE IF NOT EXISTS "riskAssessments" (
     "id" TEXT NOT NULL,
     "ownerId" TEXT NOT NULL,
@@ -136,7 +125,6 @@ CREATE TABLE IF NOT EXISTS "riskAssessmentHistory" (
 );
 
 -- Indexes
-CREATE UNIQUE INDEX IF NOT EXISTS "riskScoringConfigurations_version_key" ON "riskScoringConfigurations"("version");
 CREATE INDEX IF NOT EXISTS "riskAssessments_ownerId_createdAt_idx" ON "riskAssessments"("ownerId", "createdAt");
 CREATE INDEX IF NOT EXISTS "riskAssessments_ownerId_ideaKey_createdAt_idx" ON "riskAssessments"("ownerId", "ideaKey", "createdAt");
 CREATE INDEX IF NOT EXISTS "riskAssessments_startupId_idx" ON "riskAssessments"("startupId");

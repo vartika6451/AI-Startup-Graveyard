@@ -7,7 +7,7 @@ const schema = readFileSync("prisma/schema.prisma", "utf8");
 const code = sql.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
 
 const MODELS = [
-  "RiskScoringConfiguration", "RiskAssessment", "RiskDimensionScore", "RiskSignal", "RiskEvidence",
+  "RiskAssessment", "RiskDimensionScore", "RiskSignal", "RiskEvidence",
   "RiskRecommendation", "RiskScenario", "RiskScenarioResult", "RiskAssessmentHistory",
 ];
 

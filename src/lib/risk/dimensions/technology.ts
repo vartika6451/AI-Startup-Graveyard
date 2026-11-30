@@ -44,5 +44,5 @@ export function scoreTechnology(input: RiskInput, prior: number): DimensionResul
   }
   const obs = a.use("technology.obsolescenceRisk", t.obsolescenceRisk);
   if (obs !== undefined) a.add("OBSOLESCENCE", `Obsolescence risk ${Math.round(obs * 100)}%`, 15 * obs);
-  return a.scored();
+  return a.scored(prior);
 }

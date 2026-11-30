@@ -9,7 +9,7 @@ registry in the authoring sandbox). Apply to a copy first and take a backup
 
 - Creates six enums (`RiskDimension`, `RiskBand`, `RiskSeverity`, `RiskSignalStatus`,
   `RiskOrigin`, `RiskEvidenceKind`).
-- Creates nine tables: `riskScoringConfigurations`, `riskAssessments`, `riskDimensionScores`,
+- Creates eight tables: `riskAssessments`, `riskDimensionScores`,
   `riskSignals`, `riskEvidence`, `riskRecommendations`, `riskScenarios`, `riskScenarioResults`,
   `riskAssessmentHistory`.
 - Adds indexes on `ownerId`, `startupId` and `createdAt`, and unique indexes for
@@ -30,4 +30,4 @@ registry in the authoring sandbox). Apply to a copy first and take a backup
 
 ## Rollback
 
-Drop the nine tables and six types in reverse order. Nothing else depends on them.
+Drop the eight tables and six types in reverse order. Nothing else depends on them.
