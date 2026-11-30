@@ -19,6 +19,7 @@ import {
   X,
   Skull,
   LogOut,
+  Radar,
 } from "lucide-react";
 
 interface SidebarItem {
@@ -31,6 +32,7 @@ const sidebarItems: SidebarItem[] = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Analyze Startup", href: "/dashboard/analyze", icon: Sparkles },
   { name: "Startup Database", href: "/dashboard/database", icon: Database },
+  { name: "Startup Intelligence", href: "/dashboard/intelligence", icon: Radar },
   { name: "Failure Patterns", href: "/dashboard/patterns", icon: BarChart3 },
   { name: "Market Trends", href: "/dashboard/trends", icon: TrendingUp },
   { name: "Saved Reports", href: "/dashboard/saved", icon: History },
